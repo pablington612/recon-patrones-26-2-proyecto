@@ -1,8 +1,25 @@
 """Búsqueda de hiperparámetros por pozo con GridSearchCV y RandomizedSearchCV."""
 
+import numpy as np
 from sklearn.model_selection import GridSearchCV, GroupKFold, RandomizedSearchCV
 
 from src.modelos import armar_xy, atributos_basicos
+
+# TODO
+# Por ahora estos grids solo funcionan con modelos sueltos no Pipelines!
+# Para Pipelines se debe de agregar paso__ ya sea aqui o en la libreta a
+# los params dentro del grid.
+GRID_LINEAR = {
+    "fit_intercept": [True, False],
+    "positive": [False, True],
+}
+
+# Aunque probablemente vamos a usar Ridge con StandardScaler en un Pipe
+# en ese caso añadir *paso__* a los params de abajo.
+GRID_RIDGE = {
+    "alpha": np.logspace(-3, 3, 13),
+    "fit_intercept": [True, False],
+}
 
 # En libreta:
 # def ajustar(entrenamiento):
