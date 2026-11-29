@@ -46,6 +46,39 @@ def atributos_basicos(df, n=200):
     return X.reset_index(drop=True)
 
 
+def armar_xy(pozos, atributos=atributos_basicos, paso=1):
+    """Construye ``X``, ``y`` y ``grupos`` con la zona de evaluación de cada pozo.
+
+    El objetivo es ``ΔTVT = TVT - TVT_PS``. ``grupos`` guarda el nombre del
+    pozo en cada renglón, para que ``GroupKFold`` nunca separe un mismo pozo
+    entre entrenamiento y validación.
+
+    Parámetros
+    ----------
+    pozos : dict[str, pd.DataFrame]
+        Pozos de entrenamiento, como los regresa ``cargar_pozos``.
+    atributos : callable, opcional
+        Recibe un pozo y regresa un DataFrame con un renglón por punto de la
+        zona de evaluación. Por defecto, ``atributos_basicos``.
+    paso : int, opcional
+        Toma uno de cada ``paso`` renglones por pozo para ir más rápido.
+
+    Regresa
+    -------
+    pd.DataFrame, np.ndarray, np.ndarray
+        Atributos, objetivo ``ΔTVT`` y nombre del pozo de cada renglón.
+    """
+    Xs, ys, gs = [], [], []
+    for nombre, df in pozos.items():
+        m = zona_eval(df)
+        tvt_ps = df.loc[~m, "TVT_input"].iloc[-1]
+        X = atributos(df).iloc[::paso]
+        Xs.append(X)
+        ys.append((df.loc[m, "TVT"].to_numpy() - tvt_ps)[::paso])
+        gs.append(np.full(len(X), nombre))
+    return pd.concat(Xs, ignore_index=True), np.concatenate(ys), np.concatenate(gs)
+
+
 def ajustar_sklearn(modelo, atributos=atributos_basicos, paso=1):
     """Convierte un modelo de sklearn en una función ``ajustar`` para ``cv_por_pozo``.
 
@@ -70,13 +103,8 @@ def ajustar_sklearn(modelo, atributos=atributos_basicos, paso=1):
         ``ajustar(entrenamiento)``, que regresa ``predecir(df)``.
     """
     def ajustar(entrenamiento):
-        Xs, ys = [], []
-        for df in entrenamiento.values():
-            m = zona_eval(df)
-            tvt_ps = df.loc[~m, "TVT_input"].iloc[-1]
-            Xs.append(atributos(df).iloc[::paso])
-            ys.append((df.loc[m, "TVT"].to_numpy() - tvt_ps)[::paso])
-        ajustado = clone(modelo).fit(pd.concat(Xs, ignore_index=True), np.concatenate(ys))
+        X, y, _ = armar_xy(entrenamiento, atributos, paso)
+        ajustado = clone(modelo).fit(X, y)
 
         def predecir(df):
             tvt_ps = df.loc[~zona_eval(df), "TVT_input"].iloc[-1]
