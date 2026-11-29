@@ -4,6 +4,9 @@ Predicción de `TVT` (profundidad vertical verdadera) en pozos horizontales, usa
 
 ---
 
+<details>
+<summary><strong>1. El problema</strong></summary>
+
 ## 1. El problema
 
 ### ¿Qué se predice?
@@ -77,7 +80,12 @@ Esta métrica tiene sentido para el problema porque:
 - **Castiga fuerte los errores grandes:** equivocarse por 20 pies pesa mucho más que equivocarse varias veces por 2 pies. En perforación real, una desviación pequeña es tolerable, pero confundir una capa con otra puede sacar el pozo de la zona productiva.
 - **Penaliza la deriva acumulada:** como se predice pie a pie desde el último TVT conocido, un error temprano que crece a lo largo de miles de pies dispara el RMSE.
 
+</details>
+
 ---
+
+<details>
+<summary><strong>2. Los datos</strong></summary>
 
 ## 2. Los datos
 
@@ -122,6 +130,69 @@ La exploración completa (código, tablas y gráficas) se encuentra en [`libreta
 | `TVT` constante = 15.91 ft de RMSE vs capas planas = 107.49 ft. | Predecir $\Delta\text{TVT}$ respecto a `TVT_PS` y usar 15.91 ft como referencia mínima. |
 | 90 % de pozos van al NW (+3.5 ft/100 ft) o SE (-3.3 ft/100 ft) con coherencia espacial. | Usar trayectoria/azimut y pendiente de pozos vecinos calculada *out-of-fold*. |
 | Correlación mediana de 0.81 entre `GR` horizontal y `typewell`, con sesgos de hasta ±15 API. | Calibrar/normalizar `GR` por pozo usando la sección conocida antes de PS. |
+
+</details>
+
+---
+
+<details>
+<summary><strong>3. La validación</strong></summary>
+
+## 3. La validación
+
+La implementación reutilizable vive en [`src/validacion.py`](src/validacion.py) y las pruebas empíricas están en [`libretas/02-validacion-y-linea-base.ipynb`](libretas/02-validacion-y-linea-base.ipynb).
+
+* **Cómo separamos los datos (`cv_por_pozo`):**
+  * Usamos **validación cruzada agrupada por pozo** (*Group K-Fold*, `GroupKFold` de `scikit-learn` con $K = 5$).
+  * Los 773 pozos completos de `train/` se reparten de forma determinista en 5 grupos parejos (3 de 155 pozos y 2 de 154 pozos; ~745k–778k renglones a evaluar y ~73 % de zona de evaluación en cada grupo).
+  * En cada vuelta, 4 grupos (~618 pozos) sirven para entrenar o elegir hiperparámetros (`ajustar(entrenamiento)`) y el grupo restante (~155 pozos) se evalúa como validación. Al terminar, **cada pozo se califica exactamente una vez y nunca aparece en entrenamiento y validación al mismo tiempo**.
+
+* **Por qué esta partición imita a la competencia y evita fugas:**
+  * **Pozos nuevos completos:** En Kaggle la evaluación ocurre sobre ~200 pozos ocultos nunca vistos. Si partiéramos por renglones al azar, pies vecinos del mismo pozo caerían en ambos lados; como `MD` avanza de 1 en 1 pie, el cambio medio entre dos pies seguidos es de apenas **0.017 pies** (un RMSE artificial de **0.040 pies** copiando al vecino, ~400 veces menor que en un pozo nuevo), por lo que el modelo memorizaría pozos en vez de generalizar.
+  * **Misma zona y ponderación del RMSE:** Solo calificamos en los renglones vacíos de `TVT_input` (`zona_eval`, en promedio el **73.3 %** de cada pozo) y calculamos el RMSE global **juntando los 3,783,989 errores** de los 5 grupos (ponderando por `n_eval`, no promediando los 5 RMSEs), igual que hace Kaggle, donde los pozos largos pesan más. Los RMSE individuales de cada grupo se conservan aparte para reportar la dispersión.
+  * **Elección de hiperparámetros dentro de cada grupo:** Cualquier parámetro compartido entre pozos se escoge usando únicamente los pozos de entrenamiento de esa vuelta. Por ejemplo, en `ajustar_b2`, elegir la ventana `n` mirando los 773 pozos juntos aparentaría **38.89 pies**, mientras que al elegirla limpiamente dentro de cada *fold* el RMSE real fuera de muestra es **41.18 pies**.
+
+### Validación local vs *leaderboard* público
+
+*(Se completarán conforme realicemos los envíos en Kaggle).*
+
+| Envío / Modelo | RMSE validación (`cv_por_pozo`, ft) | Dispersión entre *folds* (Media ± Std, ft) | *Leaderboard* público (ft) | *Leaderboard* privado (ft) |
+| :--- | :---: | :---: | :---: | :---: |
+| `B0`: Persistencia (`TVT = TVT_PS`) | 15.910 | 15.89 ± 1.00 | *Pendiente* | *Pendiente* |
+
+</details>
+
+---
+
+<details>
+<summary><strong>4. La línea base y la ruta de mejora</strong></summary>
+
+## 4. La línea base y la ruta de mejora
+
+Los experimentos detallados y gráficas de error de las líneas base se encuentran en [`libretas/02-validacion-y-linea-base.ipynb`](libretas/02-validacion-y-linea-base.ipynb). Antes de entrenar algoritmos de Machine Learning, probamos tres reglas geométricas simples usando solo variables permitidas en prueba (`MD`, `Z` y `TVT_input` antes del PS):
+
+* **La línea base oficial — `B0: Persistencia` (`15.910` pies de RMSE CV):**
+  * Repite el último `TVT` conocido en el punto PS para todo el resto del pozo ($\widehat{\text{TVT}} = \text{TVT}_{\text{PS}}$).
+  * Funciona bien porque en la operación real quien perfora va corrigiendo el rumbo para mantenerse dentro de la misma capa objetivo. **15.910 pies queda fijado como el umbral mínimo a superar** por cualquier modelo posterior.
+
+* **Lo que probamos y NO funcionó como modelo único:**
+  * **`B1: Capas planas` (`107.495` pies — descartado):** Supone que las capas de roca son completamente horizontales ($\widehat{\text{TVT}} = \text{TVT}_{\text{PS}} - (Z - Z_{\text{PS}})$). Primero comprobamos en los datos que el signo `TVT + Z` es correcto (`corr(ΔTVT, ΔZ)` tiene mediana de **-0.984** antes del PS, ya que `Z` es negativa bajo el mar y `TVT` es positiva hacia abajo). Sin embargo, B1 falla porque las capas reales están inclinadas (~3.5 pies cada 100 pies): para seguir dentro de la misma capa durante 5,000 pies, el pozo sube o baja más de 100 pies en `Z`, y B1 cree por error que se salió 100 pies de su capa.
+  * **`B2: Buzamiento lineal` (`43.502` pies con `n=200` fijo; `41.178` pies eligiendo `n` por *fold* con `ajustar_b2` — descartado como predictor único):** Ajusta una recta $a\cdot\text{MD} + b$ a la suma `TVT + Z` en los últimos `n` pies conocidos antes del PS para medir la inclinación de las capas y proyectarla hacia adelante.
+    * *Sensibilidad de `n`:* En 4 de los 5 grupos `ajustar_b2` elige `n = 800` y en uno elige `n = 400`. El óptimo cae alrededor de `600–800` pies porque coincide con el tramo donde el pozo ya viene acostado en horizontal antes del PS (mediana de **829 pies**); con ventanas chicas (`50–200`) la pendiente tiene mucho ruido y con ventanas mayores a `850` pies invade la curva vertical de bajada del pozo, disparando el error.
+    * *Por qué no basta por sí solo:* B2 corrige el defecto de B1 en el **96.1 % de los pozos** e incluso **vence a B0 en el 25.2 % de los pozos** (cuando la inclinación se mantiene constante todo el camino). Pero cuando las capas cambian de inclinación después del PS (por ejemplo, de inclinadas a planas) mientras el operador mantiene el pozo dentro de la capa, la recta rígida de B2 sigue de largo sin freno hasta equivocarse por más de 150 pies, inflando el RMSE global.
+
+### Ruta de mejora (acumulada)
+
+| Paso / Modelo | Qué cambia respecto al anterior | RMSE CV global (ft) | Media ± Std *folds* (ft) | Resultado |
+| :--- | :--- | :---: | :---: | :--- |
+| `B0` (`b0_persistencia`) | Punto de partida: mantener `TVT = TVT_PS`. | **15.910** | 15.89 ± 1.00 | **Línea base a vencer** |
+| `B1` (`b1_capas_planas`) | Restar cambios de profundidad `ΔZ` asumiendo capas planas. | 107.495 | 107.41 ± 3.62 | No funcionó (ignora inclinación de capas) |
+| `B2-fijo` (`b2_buzamiento`, `n=200`) | Proyectar recta de inclinación local antes del PS con ventana fija. | 43.502 | 43.22 ± 5.86 | Mejora a B1, pero diverge frente a B0 |
+| `B2-opt` (`b2_buzamiento` + `ajustar_b2`) | Elegir `n ∈ {50..800}` dentro de cada *fold* de entrenamiento. | 41.178 | 40.88 ± 5.85 | No supera a B0 solo; útil como atributo |
+
+* **Siguiente paso hacia [`libretas/03-modelos.ipynb`](libretas/03-modelos.ipynb):** Entrenar modelos supervisados evaluados con `cv_por_pozo` que predigan el cambio relativo $\Delta\text{TVT} = \text{TVT} - \text{TVT}_{\text{PS}}$ (tomando **B0** como base) y reciban la tendencia de **B2** (`tend_b2`) como una variable más junto con la trayectoria, los rayos gamma (`GR`) y los pozos vecinos, para aprovechar esa señal geométrica de forma amortiguada sin irse de largo.
+
+</details>
 
 ---
 
