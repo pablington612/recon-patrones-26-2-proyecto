@@ -224,6 +224,8 @@ __marimo__/
 
 #Project
 *.md
+!docs/
+!docs/*.md
 *.pdf
 .claude
 ask_qwen.py
