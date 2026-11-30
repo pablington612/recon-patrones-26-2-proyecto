@@ -7,6 +7,19 @@ from sklearn.base import clone
 from src.validacion import zona_eval
 
 
+# TODO: pendiente de refactorizar o reemplazar. Es el conjunto de atributos del
+# esqueleto de la libreta 3 y ya no tiene un lugar en el proceso actual:
+# - Solo usa geometría y la tendencia antes del PS; ignora GR, que es la única
+#   señal de en qué capa va la barrena. Por eso apenas mejora la línea base
+#   (RMSE CV 15.06 contra 15.91 de TVT constante).
+# - El nuevo preprocesamiento (GR interpolado y GR_isna, ver
+#   src/preprocesamiento.py) agrega columnas que esta función no aprovecha.
+# - Ojo: quitar_columnas_solo_train NO la reemplaza. Esa función solo quita
+#   columnas del pozo; esta construye la tabla de atributos (diferencias
+#   respecto al PS y pendientes) que necesita armar_xy. Para borrarla hace
+#   falta una función de atributos nueva (por ejemplo, con GR y GR_isna).
+# Se conserva mientras tanto como valor por defecto de armar_xy, ajustar_sklearn
+# y searchcv.py, y como referencia para comparar la nueva función de atributos.
 def atributos_basicos(df, n=200):
     """Atributos de geometría y tendencia antes del PS, para la zona de evaluación.
 
