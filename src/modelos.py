@@ -349,6 +349,141 @@ def atributos_typewell(df, n=200, rango=40.0, imputar=True, typewell=None):
     return X
 
 
+# Iteración 4 (ventanas multiescala para pendientes pre-PS en tramo horizontal)
+def _tramo_horizontal_pre_ps(conocido, umbral_dxy=0.95, min_puntos=30):
+    """Devuelve el tramo continuo ya horizontal justo antes del PS.
+
+    En la libreta 2 se comprobó que el pozo lleva una mediana de 829 pies en
+    horizontal antes del PS (avance horizontal ``dxy > 0.95`` pies por pie de
+    ``MD``). Quedarnos con ese tramo evita que las ventanas largas invadan la
+    curva vertical de bajada. Si un pozo aún no aterriza (menos de
+    ``min_puntos`` pies horizontales antes del PS, p. ej. ``a959858c``), se
+    devuelve ``conocido`` completo como respaldo seguro.
+    """
+    if len(conocido) <= min_puntos:
+        return conocido
+    dxy = np.hypot(np.diff(conocido["X"].to_numpy()), np.diff(conocido["Y"].to_numpy()))
+    rev = (dxy > umbral_dxy)[::-1]
+    k_horiz = int(np.argmax(~rev)) if not rev.all() else len(rev)
+    if k_horiz + 1 >= min_puntos:
+        return conocido.iloc[-(k_horiz + 1):]
+    return conocido
+
+
+def _pendiente_cola(md, serie, ventana):
+    """Pendiente lineal de los últimos ``min(ventana, len)`` puntos (0 si < 2)."""
+    k = min(int(ventana), len(md))
+    if k < 2:
+        return 0.0
+    return float(np.polyfit(md[-k:], serie[-k:], 1)[0])
+
+
+def pendientes_pre_ps_multiescala(df, ventanas=(100, 700), umbral_dxy=0.95, min_puntos=30):
+    """Calcula pendientes de ``TVT`` y ``TVT + Z`` en varias ventanas antes del PS.
+
+    Las pendientes se miden únicamente sobre el tramo continuo ya horizontal
+    previo al PS (para no mezclar la bajada vertical del pozo) y se calcula
+    además el cambio o curvatura entre la ventana más corta y la más larga
+    (``corta - larga``), lo que indica si las capas vienen estables o si ya
+    empezaban a doblarse/aplanarse justo antes del PS.
+
+    Parámetros
+    ----------
+    df : pd.DataFrame
+        Un pozo horizontal.
+    ventanas : tuple[int, ...], opcional
+        Tamaños de ventana en pies antes del PS (se ordenan internamente).
+        Por defecto, ``(100, 700)``.
+    umbral_dxy : float, opcional
+        Avance horizontal mínimo por pie de ``MD`` para considerar el tramo
+        horizontal. Por defecto, ``0.95``.
+    min_puntos : int, opcional
+        Mínimo de pies horizontales exigidos antes de recurrir a todo el tramo
+        conocido como respaldo. Por defecto, ``30``.
+
+    Regresa
+    -------
+    dict[str, float]
+        Diccionario con ``pend_tvt_{w}`` y ``pend_offset_{w}`` para cada ``w``,
+        más ``curv_pend_tvt`` y ``curv_pend_offset`` (corta menos larga).
+    """
+    m = zona_eval(df)
+    tramo = _tramo_horizontal_pre_ps(df[~m], umbral_dxy=umbral_dxy, min_puntos=min_puntos)
+    md = tramo["MD"].to_numpy(dtype=np.float64)
+    tvt = tramo["TVT_input"].to_numpy(dtype=np.float64)
+    offset = tvt + tramo["Z"].to_numpy(dtype=np.float64)
+
+    ventanas_ord = tuple(sorted(ventanas))
+    res = {}
+    for w in ventanas_ord:
+        res[f"pend_tvt_{w}"] = _pendiente_cola(md, tvt, w)
+        res[f"pend_offset_{w}"] = _pendiente_cola(md, offset, w)
+
+    w_corta, w_larga = ventanas_ord[0], ventanas_ord[-1]
+    res["curv_pend_tvt"] = res[f"pend_tvt_{w_corta}"] - res[f"pend_tvt_{w_larga}"]
+    res["curv_pend_offset"] = res[f"pend_offset_{w_corta}"] - res[f"pend_offset_{w_larga}"]
+    return res
+
+
+def atributos_pre_ps_multiescala(df, ventanas=(100, 700), rango=40.0,
+                                 imputar=True, typewell=None):
+    """``atributos_typewell`` con pendientes pre-PS multiescala en el tramo horizontal.
+
+    Sustituye las pendientes y proyecciones fijas de ``n=200`` (``pend_tvt``,
+    ``pend_offset``, ``tend_tvt`` y ``tend_b2``) por las de la ventana más larga
+    de ``ventanas`` restringida al tramo ya horizontal antes del PS, y agrega la
+    curvatura reciente (``curv_pend_tvt`` y ``curv_pend_offset``, diferencia
+    entre la ventana más corta y la más larga) sin extrapolar ventanas cortas
+    ruidosas a miles de pies. Si se pasan más de dos ventanas (p. ej.
+    ``(100, 200, 400, 700)``), también agrega las pendientes intermedias.
+
+    Parámetros
+    ----------
+    df : pd.DataFrame
+        Un pozo horizontal preprocesado con ``preprocesar_pozo``.
+    ventanas : tuple[int, ...], opcional
+        Ventanas en pies antes del PS. Por defecto, ``(100, 700)``.
+    rango : float, opcional
+        Se pasa a ``atributos_typewell``. Por defecto, ``40.0``.
+    imputar : bool, opcional
+        Se pasa a ``atributos_typewell``. Por defecto, ``True``.
+    typewell : pd.DataFrame, opcional
+        Se pasa a ``atributos_typewell``.
+
+    Regresa
+    -------
+    pd.DataFrame
+        Un renglón por cada renglón de la zona de evaluación, en orden.
+    """
+    X = atributos_typewell(df, n=200, rango=rango, imputar=imputar, typewell=typewell)
+    if len(X) == 0:
+        ventanas_ord = tuple(sorted(ventanas))
+        for w in ventanas_ord[1:-1]:
+            X[f"pend_tvt_{w}"] = np.empty(0, dtype=np.float64)
+            X[f"pend_offset_{w}"] = np.empty(0, dtype=np.float64)
+        X["curv_pend_tvt"] = np.empty(0, dtype=np.float64)
+        X["curv_pend_offset"] = np.empty(0, dtype=np.float64)
+        return X
+
+    ventanas_ord = tuple(sorted(ventanas))
+    w_larga = ventanas_ord[-1]
+    pends = pendientes_pre_ps_multiescala(df, ventanas=ventanas_ord)
+
+    p_tvt = pends[f"pend_tvt_{w_larga}"]
+    p_off = pends[f"pend_offset_{w_larga}"]
+    X["pend_tvt"] = p_tvt
+    X["pend_offset"] = p_off
+    X["tend_tvt"] = p_tvt * X["dMD"]
+    X["tend_b2"] = p_off * X["dMD"] - X["dZ"]
+
+    for w in ventanas_ord[1:-1]:
+        X[f"pend_tvt_{w}"] = pends[f"pend_tvt_{w}"]
+        X[f"pend_offset_{w}"] = pends[f"pend_offset_{w}"]
+    X["curv_pend_tvt"] = pends["curv_pend_tvt"]
+    X["curv_pend_offset"] = pends["curv_pend_offset"]
+    return X
+
+
 def armar_xy(pozos, atributos=atributos_gr, paso=1):
     """Construye ``X``, ``y`` y ``grupos`` con la zona de evaluación de cada pozo.
 
