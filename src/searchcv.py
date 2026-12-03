@@ -3,7 +3,7 @@
 import numpy as np
 from sklearn.model_selection import GridSearchCV, GroupKFold, RandomizedSearchCV
 
-from src.modelos import armar_xy, atributos_basicos
+from src.modelos import armar_xy, atributos_gr
 
 # TODO
 # Por ahora estos grids solo funcionan con modelos sueltos no Pipelines!
@@ -29,7 +29,7 @@ GRID_RIDGE = {
 # rmse, folds = cv_por_pozo(pozos, ajustar)
 
 
-def grid_search_por_pozo(modelo, param_grid, pozos, atributos=atributos_basicos,
+def grid_search_por_pozo(modelo, param_grid, pozos, atributos=atributos_gr,
                          paso=1, k=5, n_jobs=None):
     """``GridSearchCV`` con folds agrupados por pozo y RMSE como métrica.
 
@@ -46,7 +46,7 @@ def grid_search_por_pozo(modelo, param_grid, pozos, atributos=atributos_basicos,
     pozos : dict[str, pd.DataFrame]
         Pozos de entrenamiento.
     atributos : callable, opcional
-        Por defecto, ``atributos_basicos``.
+        Por defecto, ``atributos_gr``.
     paso : int, opcional
         Toma uno de cada ``paso`` renglones por pozo.
     k : int, opcional
@@ -67,7 +67,7 @@ def grid_search_por_pozo(modelo, param_grid, pozos, atributos=atributos_basicos,
 
 
 def random_search_por_pozo(modelo, param_distributions, pozos, n_iter=20,
-                           atributos=atributos_basicos, paso=1, k=5,
+                           atributos=atributos_gr, paso=1, k=5,
                            random_state=0, n_jobs=None):
     """``RandomizedSearchCV`` con folds agrupados por pozo y RMSE como métrica.
 

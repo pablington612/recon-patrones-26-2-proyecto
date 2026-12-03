@@ -6,20 +6,7 @@ from sklearn.base import clone
 
 from src.validacion import zona_eval
 
-
-# TODO: pendiente de refactorizar o reemplazar. Es el conjunto de atributos del
-# esqueleto de la libreta 3 y ya no tiene un lugar en el proceso actual:
-# - Solo usa geometría y la tendencia antes del PS; ignora GR, que es la única
-#   señal de en qué capa va la barrena. Por eso apenas mejora la línea base
-#   (RMSE CV 15.06 contra 15.91 de TVT constante).
-# - El nuevo preprocesamiento (GR interpolado y GR_isna, ver
-#   src/preprocesamiento.py) agrega columnas que esta función no aprovecha.
-# - Ojo: quitar_columnas_solo_train NO la reemplaza. Esa función solo quita
-#   columnas del pozo; esta construye la tabla de atributos (diferencias
-#   respecto al PS y pendientes) que necesita armar_xy. Para borrarla hace
-#   falta una función de atributos nueva (por ejemplo, con GR y GR_isna).
-# Se conserva mientras tanto como valor por defecto de armar_xy, ajustar_sklearn
-# y searchcv.py, y como referencia para comparar la nueva función de atributos.
+# Iteración 1
 def atributos_basicos(df, n=200):
     """Atributos de geometría y tendencia antes del PS, para la zona de evaluación.
 
@@ -58,8 +45,36 @@ def atributos_basicos(df, n=200):
     X["tend_b2"] = pend_offset * X["dMD"] - X["dZ"]
     return X.reset_index(drop=True)
 
+# Iteración 2 (ahora default)
+def atributos_gr(df, n=200):
+    """``atributos_basicos`` más ``GR`` y ``GR_isna`` de la zona de evaluación.
 
-def armar_xy(pozos, atributos=atributos_basicos, paso=1):
+    Requiere un pozo ya procesado con ``interpolar_gr`` (columna ``GR_isna``).
+    Los ``NaN`` de ``GR`` que quedan tras interpolar (huecos largos) se rellenan
+    con el ``GR`` medio de los últimos ``n`` renglones conocidos antes del PS;
+    ``GR_isna`` le indica al modelo que ese valor no fue medido.
+
+    Parámetros
+    ----------
+    df : pd.DataFrame
+        Un pozo horizontal con ``GR`` y ``GR_isna``.
+    n : int, opcional
+        Renglones conocidos antes del PS para pendientes y para el ``GR`` medio.
+
+    Regresa
+    -------
+    pd.DataFrame
+        Un renglón por cada renglón de la zona de evaluación, en orden.
+    """
+    X = atributos_basicos(df, n)
+    m = zona_eval(df)
+    gr_ref = df.loc[~m, "GR"].tail(n).mean()
+    X["GR"] = df.loc[m, "GR"].fillna(gr_ref).to_numpy()
+    X["GR_isna"] = df.loc[m, "GR_isna"].to_numpy()
+    return X
+
+
+def armar_xy(pozos, atributos=atributos_gr, paso=1):
     """Construye ``X``, ``y`` y ``grupos`` con la zona de evaluación de cada pozo.
 
     El objetivo es ``ΔTVT = TVT - TVT_PS``. ``grupos`` guarda el nombre del
@@ -72,7 +87,7 @@ def armar_xy(pozos, atributos=atributos_basicos, paso=1):
         Pozos de entrenamiento, como los regresa ``cargar_pozos``.
     atributos : callable, opcional
         Recibe un pozo y regresa un DataFrame con un renglón por punto de la
-        zona de evaluación. Por defecto, ``atributos_basicos``.
+        zona de evaluación. Por defecto, ``atributos_gr``.
     paso : int, opcional
         Toma uno de cada ``paso`` renglones por pozo para ir más rápido.
 
@@ -92,7 +107,7 @@ def armar_xy(pozos, atributos=atributos_basicos, paso=1):
     return pd.concat(Xs, ignore_index=True), np.concatenate(ys), np.concatenate(gs)
 
 
-def ajustar_sklearn(modelo, atributos=atributos_basicos, paso=1):
+def ajustar_sklearn(modelo, atributos=atributos_gr, paso=1):
     """Convierte un modelo de sklearn en una función ``ajustar`` para ``cv_por_pozo``.
 
     El modelo aprende ``ΔTVT = TVT - TVT_PS`` en la zona de evaluación de los
@@ -106,7 +121,7 @@ def ajustar_sklearn(modelo, atributos=atributos_basicos, paso=1):
         Cualquier regresor o ``Pipeline`` con ``fit`` y ``predict``.
     atributos : callable, opcional
         Recibe un pozo y regresa un DataFrame con un renglón por punto de la
-        zona de evaluación. Por defecto, ``atributos_basicos``.
+        zona de evaluación. Por defecto, ``atributos_gr``.
     paso : int, opcional
         Toma uno de cada ``paso`` renglones por pozo para entrenar más rápido.
 
