@@ -46,20 +46,41 @@ def atributos_basicos(df, n=200):
     return X.reset_index(drop=True)
 
 # Iteración 2 (ahora default)
-def atributos_gr(df, n=200):
-    """``atributos_basicos`` más ``GR`` y ``GR_isna`` de la zona de evaluación.
+def _gr_referencia_seguro(df, m, n=200, respaldo_global=86.0):
+    """Obtiene un nivel de ``GR`` de referencia sin riesgo de regresar ``NaN``.
 
-    Requiere un pozo ya procesado con ``interpolar_gr`` (columna ``GR_isna``).
-    Los ``NaN`` de ``GR`` que quedan tras interpolar (huecos largos) se rellenan
-    con el ``GR`` medio de los últimos ``n`` renglones conocidos antes del PS;
-    ``GR_isna`` le indica al modelo que ese valor no fue medido.
+    Intenta en orden: (1) los últimos ``n`` pies conocidos antes del PS,
+    (2) todo el tramo conocido antes del PS, (3) cualquier medición del pozo,
+    y (4) ``respaldo_global`` (mediana típica ~86 API) por si un pozo oculto de
+    prueba viniera completamente vacío en ``GR``.
+    """
+    conocido = df.loc[~m, "GR"]
+    for candidato in (conocido.tail(n).mean(), conocido.mean(), df["GR"].mean()):
+        if pd.notna(candidato):
+            return float(candidato)
+    return float(respaldo_global)
+
+
+def atributos_gr(df, n=200, imputar=True):
+    """``atributos_basicos`` más ``GR``, ``GR_isna`` y ``GR_hueco_largo``.
+
+    Requiere un pozo ya procesado con ``interpolar_gr``. Si ``imputar=True``
+    (por defecto, para modelos lineales), los ``NaN`` restantes de ``GR``
+    (huecos largos) se rellenan con un ``GR`` de referencia seguro calculado
+    en cascada antes del PS; si ``imputar=False`` (útil en árboles con soporte
+    nativo de ``NaN``), los huecos largos conservan ``NaN``. En ambos casos,
+    ``GR_isna`` y ``GR_hueco_largo`` permiten distinguir dato medido, hueco
+    corto interpolado y hueco largo sin señal.
 
     Parámetros
     ----------
     df : pd.DataFrame
-        Un pozo horizontal con ``GR`` y ``GR_isna``.
+        Un pozo horizontal procesado con ``interpolar_gr``.
     n : int, opcional
-        Renglones conocidos antes del PS para pendientes y para el ``GR`` medio.
+        Renglones conocidos antes del PS para pendientes y ``GR`` de referencia.
+    imputar : bool, opcional
+        Si ``True``, rellena los ``NaN`` restantes de ``GR``; si ``False``, los
+        deja en ``NaN``. Por defecto, ``True``.
 
     Regresa
     -------
@@ -68,9 +89,13 @@ def atributos_gr(df, n=200):
     """
     X = atributos_basicos(df, n)
     m = zona_eval(df)
-    gr_ref = df.loc[~m, "GR"].tail(n).mean()
-    X["GR"] = df.loc[m, "GR"].fillna(gr_ref).to_numpy()
+    gr_eval = df.loc[m, "GR"]
+    if imputar:
+        gr_eval = gr_eval.fillna(_gr_referencia_seguro(df, m, n))
+    X["GR"] = gr_eval.to_numpy()
     X["GR_isna"] = df.loc[m, "GR_isna"].to_numpy()
+    if "GR_hueco_largo" in df.columns:
+        X["GR_hueco_largo"] = df.loc[m, "GR_hueco_largo"].to_numpy()
     return X
 
 

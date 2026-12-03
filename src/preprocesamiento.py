@@ -24,6 +24,35 @@ def quitar_columnas_solo_train(df):
     """
     return df.drop(columns=SOLO_TRAIN, errors="ignore")
 
+# Outliers
+def recortar_gr(df, min_gr=0.0, max_gr=300.0):
+    """Acota ``GR`` al rango ``[min_gr, max_gr]`` sin alterar los ``NaN``.
+
+    Físicamente los rayos gamma no pueden ser negativos (``min_gr=0``) y en la
+    exploración el 99 % de las lecturas está debajo de 185 API, con apenas un
+    puñado de picos aislados arriba de 300 API (hasta 487 API). Recortarlos
+    antes de interpolar evita que un pico distorsione a sus vecinos o a modelos
+    sensibles a la escala. Sirve igual para ``horizontal_well`` y ``typewell``.
+
+    Parámetros
+    ----------
+    df : pd.DataFrame
+        Un pozo (o varios concatenados) con columna ``GR``.
+    min_gr : float, opcional
+        Cota inferior en unidades API. Por defecto, 0.0.
+    max_gr : float, opcional
+        Cota superior en unidades API. Por defecto, 300.0.
+
+    Regresa
+    -------
+    pd.DataFrame
+        Una copia con ``GR`` acotado.
+    """
+    df = df.copy()
+    df["GR"] = df["GR"].clip(lower=min_gr, upper=max_gr)
+    return df
+
+
 # Imputation
 def interpolar_gr(df, max_hueco=5):
     """Rellena con interpolación lineal solo los huecos cortos de ``GR``.
@@ -34,8 +63,13 @@ def interpolar_gr(df, max_hueco=5):
     en ``NaN``. Como ``MD`` avanza de 1 en 1 pie, interpolar por renglón
     equivale a interpolar por ``MD``.
 
-    Agrega ``GR_isna``: vale 1 donde no había medición original, aunque luego
-    se haya interpolado, para que el modelo distinga lo medido de lo rellenado.
+    Agrega dos banderas binarias (sin colinealidad entre sí):
+    - ``GR_isna``: vale 1 donde no había medición original (tanto si se
+      interpoló como si no).
+    - ``GR_hueco_largo``: vale 1 donde ``GR`` sigue en ``NaN`` tras interpolar
+      huecos cortos (huecos ``> max_hueco`` o en los extremos del pozo). Así el
+      modelo distingue un dato medido ``(0, 0)``, un hueco corto interpolado
+      ``(1, 0)`` y un hueco largo sin señal ``(1, 1)``.
 
     Se aplica a **un solo pozo**; sobre varios pozos concatenados interpolaría
     entre el final de uno y el inicio del siguiente.
@@ -50,7 +84,8 @@ def interpolar_gr(df, max_hueco=5):
     Regresa
     -------
     pd.DataFrame
-        Una copia con ``GR`` interpolado y la columna ``GR_isna``.
+        Una copia con ``GR`` interpolado y las columnas ``GR_isna`` y
+        ``GR_hueco_largo``.
     """
     df = df.copy()
     falta = df["GR"].isna()
@@ -60,4 +95,32 @@ def interpolar_gr(df, max_hueco=5):
     largo = falta.groupby((~falta).cumsum()).transform("sum")
     interp = df["GR"].interpolate(limit_area="inside")
     df["GR"] = df["GR"].where(~(falta & (largo <= max_hueco)), interp)
+    df["GR_hueco_largo"] = df["GR"].isna().astype(int)
     return df
+
+
+def preprocesar_pozo(df, max_hueco=5, min_gr=0.0, max_gr=300.0):
+    """Aplica en orden el preprocesamiento base a un pozo horizontal.
+
+    1. Quita columnas exclusivas de entrenamiento (``quitar_columnas_solo_train``).
+    2. Recorta picos extremos de ``GR`` (``recortar_gr``) antes de interpolar.
+    3. Interpola huecos cortos y marca ``GR_isna`` y ``GR_hueco_largo``
+       (``interpolar_gr``).
+
+    Parámetros
+    ----------
+    df : pd.DataFrame
+        Un pozo horizontal.
+    max_hueco : int, opcional
+        Largo máximo en pies de un hueco a interpolar. Por defecto, 5.
+    min_gr, max_gr : float, opcionales
+        Límites de recorte para ``GR`` en API. Por defecto, ``[0.0, 300.0]``.
+
+    Regresa
+    -------
+    pd.DataFrame
+        Copia del pozo lista para extracción de atributos.
+    """
+    df = quitar_columnas_solo_train(df)
+    df = recortar_gr(df, min_gr=min_gr, max_gr=max_gr)
+    return interpolar_gr(df, max_hueco=max_hueco)
