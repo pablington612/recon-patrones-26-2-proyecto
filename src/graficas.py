@@ -10,6 +10,13 @@ from src.validacion import zona_eval
 
 sns.set_theme(style="whitegrid", context="notebook")
 
+###########################
+# TODO Gráficas libreta 1 #
+###########################
+
+######################
+# Gráficas libreta 3 #
+######################
 
 def _ejes(ax, figsize):
     if ax is None:

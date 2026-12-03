@@ -5,6 +5,7 @@ import pandas as pd
 from pathlib import Path
 from sklearn.model_selection import GroupKFold
 
+
 def cargar_pozos(carpeta):
     """Lee todos los pozos horizontales de una carpeta.
 
@@ -168,6 +169,7 @@ def b2_buzamiento(df, n=200):
     offset = cola["TVT_input"] + cola["Z"]
     a, b = np.polyfit(cola["MD"], offset, 1)
     return a * df.loc[m, "MD"].to_numpy() + b - df.loc[m, "Z"].to_numpy()
+
 
 def cv_por_pozo(pozos, ajustar, k=5):
     """Validación cruzada agrupada por pozo.
