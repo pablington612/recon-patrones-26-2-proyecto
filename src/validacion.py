@@ -6,13 +6,52 @@ from pathlib import Path
 from sklearn.model_selection import GroupKFold
 
 
-def cargar_pozos(carpeta):
+def _leer_typewell_arrays(ruta):
+    """Lee ``TVT`` y ``GR`` de un archivo ``typewell`` como arreglos ordenados."""
+    tw = pd.read_csv(ruta, usecols=["TVT", "GR"]).dropna(subset=["TVT", "GR"])
+    tw = tw.sort_values("TVT")
+    tvt = np.ascontiguousarray(tw["TVT"].to_numpy(dtype=np.float64))
+    gr = np.ascontiguousarray(tw["GR"].to_numpy(dtype=np.float64))
+    return tvt.tobytes(), gr.tobytes()
+
+
+def cargar_typewells(carpeta):
+    """Lee todos los pozos verticales de referencia (``typewell``) de una carpeta.
+
+    Busca los archivos ``*__typewell*.csv``, los ordena para mantener
+    reproducibilidad y usa el identificador del pozo (antes de ``"__"``) como
+    llave.
+
+    Parámetros
+    ----------
+    carpeta : str o Path
+        Carpeta con los archivos de los pozos (por ejemplo, ``train/`` o ``test/``).
+
+    Regresa
+    -------
+    dict[str, pd.DataFrame]
+        Un DataFrame por pozo con su registro de referencia.
+    """
+    typewells = {}
+    for f in sorted(Path(carpeta).glob("*__typewell*.csv")):
+        nombre = f.name.split("__")[0]
+        typewells[nombre] = pd.read_csv(f)
+    return typewells
+
+
+def cargar_pozos(carpeta, con_typewell=True):
     """Lee todos los pozos horizontales de una carpeta.
 
-    Busca los archivos ``*__horizontal_well.csv`` (ignora los ``typewell`` y
-    los ``.png``), los ordena para que el orden sea siempre el mismo y los
-    resultados sean reproducibles, y toma el nombre del pozo de la parte del
-    nombre del archivo anterior a ``"__"`` (por ejemplo, ``015fe0d2``).
+    Busca los archivos ``*__horizontal_well.csv`` (ignora los ``.png``), los
+    ordena para que el orden sea siempre el mismo y los resultados sean
+    reproducibles, y toma el nombre del pozo de la parte del nombre del archivo
+    anterior a ``"__"`` (por ejemplo, ``015fe0d2``).
+
+    Si ``con_typewell=True`` (por defecto) y existe el archivo
+    ``{pozo}__typewell*.csv`` correspondiente, adjunta únicamente sus columnas
+    ``TVT`` y ``GR`` (disponibles tanto en entrenamiento como en prueba) en
+    ``df.attrs["typewell"]``. Se guardan como bytes inmutables para conservarse
+    al copiar/filtrar el DataFrame sin romper ``pd.concat`` ni ``pickle``.
 
     Los pozos se guardan por separado, y no en una sola tabla, porque todo el
     problema se trabaja pozo por pozo.
@@ -21,16 +60,28 @@ def cargar_pozos(carpeta):
     ----------
     carpeta : str o Path
         Carpeta con los archivos de los pozos (por ejemplo, ``train/``).
+    con_typewell : bool, opcional
+        Si ``True``, adjunta el ``typewell`` de cada pozo en
+        ``df.attrs["typewell"]``. Por defecto, ``True``.
 
     Regresa
     -------
     dict[str, pd.DataFrame]
         Un DataFrame por pozo, con el nombre del pozo como llave.
     """
+    carpeta = Path(carpeta)
     pozos = {}
-    for f in sorted(Path(carpeta).glob("*__horizontal_well.csv")):
+    for f in sorted(carpeta.glob("*__horizontal_well.csv")):
         nombre = f.name.split("__")[0]
-        pozos[nombre] = pd.read_csv(f)
+        df = pd.read_csv(f)
+        if con_typewell:
+            ruta_tw = carpeta / f"{nombre}__typewell.csv"
+            if not ruta_tw.exists():
+                candidatos = sorted(carpeta.glob(f"{nombre}__typewell*.csv"))
+                ruta_tw = candidatos[0] if candidatos else None
+            if ruta_tw is not None and ruta_tw.exists():
+                df.attrs["typewell"] = _leer_typewell_arrays(ruta_tw)
+        pozos[nombre] = df
     return pozos
 
 

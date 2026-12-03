@@ -1,5 +1,7 @@
 """Preprocesamiento de pozos para ROGII: Wellbore Geology Prediction."""
 
+import numpy as np
+
 SOLO_TRAIN = ["ANCC", "ASTNU", "ASTNL", "EGFDU", "EGFDL", "BUDA", "Geology"]
 
 # Feature Dropping
@@ -100,6 +102,30 @@ def interpolar_gr(df, max_hueco=5):
     return df
 
 
+def preprocesar_typewell(df, min_gr=0.0, max_gr=300.0):
+    """Preprocesa un DataFrame de ``typewell`` (vertical de referencia).
+
+    Quita ``Geology`` (exclusiva de entrenamiento), acota ``GR`` al rango
+    ``[min_gr, max_gr]``, elimina posibles filas sin ``TVT`` o ``GR`` y ordena
+    por ``TVT``.
+
+    Parámetros
+    ----------
+    df : pd.DataFrame
+        Un ``typewell`` con columnas ``TVT`` y ``GR``.
+    min_gr, max_gr : float, opcionales
+        Límites de recorte para ``GR`` en API. Por defecto, ``[0.0, 300.0]``.
+
+    Regresa
+    -------
+    pd.DataFrame
+        Copia limpia y ordenada del ``typewell``.
+    """
+    df = quitar_columnas_solo_train(df)
+    df = recortar_gr(df, min_gr=min_gr, max_gr=max_gr)
+    return df.dropna(subset=["TVT", "GR"]).sort_values("TVT").reset_index(drop=True)
+
+
 def preprocesar_pozo(df, max_hueco=5, min_gr=0.0, max_gr=300.0):
     """Aplica en orden el preprocesamiento base a un pozo horizontal.
 
@@ -107,6 +133,8 @@ def preprocesar_pozo(df, max_hueco=5, min_gr=0.0, max_gr=300.0):
     2. Recorta picos extremos de ``GR`` (``recortar_gr``) antes de interpolar.
     3. Interpola huecos cortos y marca ``GR_isna`` y ``GR_hueco_largo``
        (``interpolar_gr``).
+    4. Si el pozo trae su ``typewell`` adjunto en ``df.attrs["typewell"]``,
+       también recorta su ``GR`` al mismo rango ``[min_gr, max_gr]``.
 
     Parámetros
     ----------
@@ -122,6 +150,12 @@ def preprocesar_pozo(df, max_hueco=5, min_gr=0.0, max_gr=300.0):
     pd.DataFrame
         Copia del pozo lista para extracción de atributos.
     """
+    tw_orig = df.attrs.get("typewell")
     df = quitar_columnas_solo_train(df)
     df = recortar_gr(df, min_gr=min_gr, max_gr=max_gr)
-    return interpolar_gr(df, max_hueco=max_hueco)
+    df = interpolar_gr(df, max_hueco=max_hueco)
+    if tw_orig is not None:
+        b_tvt, b_gr = tw_orig
+        gr_tw = np.clip(np.frombuffer(b_gr, dtype=np.float64), min_gr, max_gr)
+        df.attrs["typewell"] = (b_tvt, np.ascontiguousarray(gr_tw).tobytes())
+    return df
