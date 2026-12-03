@@ -230,3 +230,4 @@ __marimo__/
 .claude
 ask_qwen.py
 submission.csv
+tests.py

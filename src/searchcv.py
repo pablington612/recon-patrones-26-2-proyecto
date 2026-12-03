@@ -5,10 +5,6 @@ from sklearn.model_selection import GridSearchCV, GroupKFold, RandomizedSearchCV
 
 from src.modelos import armar_xy, atributos_gr
 
-# TODO
-# Por ahora estos grids solo funcionan con modelos sueltos no Pipelines!
-# Para Pipelines se debe de agregar paso__ ya sea aqui o en la libreta a
-# los params dentro del grid.
 GRID_LINEAR = {
     "fit_intercept": [True, False],
     "positive": [False, True],
@@ -21,13 +17,17 @@ GRID_RIDGE = {
     "fit_intercept": [True, False],
 }
 
-# En libreta:
-# def ajustar(entrenamiento):
-#     busq = grid_search_por_pozo(modelo, grid, entrenamiento, paso=10)
-#     return ajustar_sklearn(busq.best_estimator_)(entrenamiento)
+# TODO: Borrar en la primer libreta el bandaid fix
+# e implementar esto, más limpio.
+def convertir_param_grid(step : str, param_grid : dict):
+    """
+    Convierte un param grid normal a un param grid listo para un pipe
+    """
+    nuevo_param_grid = {}
+    for key, value in param_grid.items():
+        nuevo_param_grid[f'{step}__{key}'] = value
 
-# rmse, folds = cv_por_pozo(pozos, ajustar)
-
+    return nuevo_param_grid
 
 def grid_search_por_pozo(modelo, param_grid, pozos, atributos=atributos_gr,
                          paso=1, k=5, n_jobs=None):
