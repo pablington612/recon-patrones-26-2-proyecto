@@ -17,11 +17,23 @@ GRID_RIDGE = {
     "fit_intercept": [True, False],
 }
 
-# TODO: Borrar en la primer libreta el bandaid fix
-# e implementar esto, más limpio.
 def convertir_param_grid(step : str, param_grid : dict):
     """
     Convierte un param grid normal a un param grid listo para un pipe
+    de sklearn
+    
+    Parámetros
+    ----------
+    step: String
+        Indica el paso del pipeline a convertir.
+        Es lo que reemplaza "paso" en "paso__" .
+    param_grid: dict
+        Grid a convertir.
+
+    Regresa
+    -------
+    nuevo_param_grid: dict
+        Un nuevo grid de parámetros con los pasos convertidos.
     """
     nuevo_param_grid = {}
     for key, value in param_grid.items():
