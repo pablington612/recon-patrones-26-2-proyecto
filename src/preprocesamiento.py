@@ -24,6 +24,7 @@ def quitar_columnas_solo_train(df):
     """
     return df.drop(columns=SOLO_TRAIN, errors="ignore")
 
+
 # Outliers
 def recortar_gr(df, min_gr=0.0, max_gr=300.0):
     """Acota ``GR`` al rango ``[min_gr, max_gr]`` sin alterar los ``NaN``.

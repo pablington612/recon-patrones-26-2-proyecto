@@ -6,6 +6,7 @@ from sklearn.base import clone
 
 from src.validacion import zona_eval
 
+
 # Iteración 1
 def atributos_basicos(df, n=200):
     """Atributos de geometría y tendencia antes del PS, para la zona de evaluación.
@@ -44,6 +45,7 @@ def atributos_basicos(df, n=200):
     X["tend_tvt"] = pend_tvt * X["dMD"]
     X["tend_b2"] = pend_offset * X["dMD"] - X["dZ"]
     return X.reset_index(drop=True)
+
 
 # Iteración 2 (ahora default)
 def _gr_referencia_seguro(df, m, n=200, respaldo_global=86.0):

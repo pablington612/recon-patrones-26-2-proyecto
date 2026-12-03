@@ -10,8 +10,6 @@ GRID_LINEAR = {
     "positive": [False, True],
 }
 
-# Aunque probablemente vamos a usar Ridge con StandardScaler en un Pipe
-# en ese caso añadir *paso__* a los params de abajo.
 GRID_RIDGE = {
     "alpha": np.logspace(-3, 3, 13),
     "fit_intercept": [True, False],
@@ -40,6 +38,7 @@ def convertir_param_grid(step : str, param_grid : dict):
         nuevo_param_grid[f'{step}__{key}'] = value
 
     return nuevo_param_grid
+
 
 def grid_search_por_pozo(modelo, param_grid, pozos, atributos=atributos_gr,
                          paso=1, k=5, n_jobs=None):
@@ -112,4 +111,3 @@ def random_search_por_pozo(modelo, param_distributions, pozos, n_iter=20,
                                   scoring="neg_root_mean_squared_error",
                                   random_state=random_state, n_jobs=n_jobs)
     return busqueda.fit(X, y, groups=grupos)
-
