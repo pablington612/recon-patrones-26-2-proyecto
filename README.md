@@ -154,11 +154,9 @@ La implementación reutilizable vive en [`src/validacion.py`](src/validacion.py)
 
 ### Validación local vs *leaderboard* público
 
-*(Se completarán conforme realicemos los envíos en Kaggle).*
-
 | Envío / Modelo | RMSE validación (`cv_por_pozo`, ft) | Dispersión entre *folds* (Media ± Std, ft) | *Leaderboard* público (ft) | *Leaderboard* privado (ft) |
 | :--- | :---: | :---: | :---: | :---: |
-| `B0`: Persistencia (`TVT = TVT_PS`) | 15.910 | 15.89 ± 1.00 | *Pendiente* | *Pendiente* |
+| `B0`: Persistencia (`TVT = TVT_PS`) | 15.910 | 15.89 ± 1.00 | 15.883 | 14.488 |
 
 </details>
 
