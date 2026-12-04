@@ -177,4 +177,4 @@ Falta describir en este documento:
 - [ ] **Elección de `paso`, `k` y `n_iter`:** criterios para decidirlos, y si el modelo final debe entrenarse con `paso=1`.
 - [ ] **Qué hacer si el RMSE anidado y el leaderboard no se parecen** (punto 3 del README).
 - [x] **Inconsistencia B2/B0:** corregida en el paso 2; la línea base a vencer es B0.
-- [ ] **Preprocesamiento distinto entre libretas:** la libreta 03 usa `quitar_columnas_solo_train` + `interpolar_gr` (sin `recortar_gr`), mientras que la 04 usa `preprocesar_pozo` (que sí recorta `GR`). Entrenamiento y test no quedan con el mismo preprocesamiento; unificar.
+- [x] **Preprocesamiento distinto entre libretas:** unificado; las libretas 01, 03 y 04 ya usan preprocesar_pozo (incluyendo recortar_gr), asegurando el mismo preprocesamiento en entrenamiento y prueba.
