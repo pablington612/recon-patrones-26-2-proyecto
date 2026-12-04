@@ -5,6 +5,8 @@ from sklearn.model_selection import GridSearchCV, GroupKFold, RandomizedSearchCV
 
 from src.modelos import armar_xy, atributos_gr
 
+# Modelos lineales #
+
 GRID_LINEAR = {
     "fit_intercept": [True, False],
     "positive": [False, True],
@@ -13,6 +15,40 @@ GRID_LINEAR = {
 GRID_RIDGE = {
     "alpha": np.logspace(-3, 3, 13),
     "fit_intercept": [True, False],
+}
+
+# Modelos de árbol #
+
+# Random Forest Regressor
+GRID_RF = {
+    "max_depth": [8, 12],
+    "min_samples_leaf": [20, 50],
+}
+
+# HistGradientBoostingRegressor
+GRID_HGB = {
+    "max_depth": [3, 5],
+    "learning_rate": [0.05, 0.1],
+    "l2_regularization": [1.0, 5.0],
+}
+
+# Randomized Search RF
+DIST_RF = {
+    "n_estimators": [100, 200, 300],
+    "max_depth": [6, 8, 10, 12, 16, None],
+    "min_samples_leaf": [5, 10, 20, 50, 100],
+    "max_features": [0.3, 0.5, 0.7, 1.0],
+    "max_samples": [0.5, 0.7, None],
+}
+
+# Randomized Search HGBR
+DIST_HGB = {
+    "learning_rate": [0.02, 0.05, 0.1, 0.2],
+    "max_iter": [100, 200, 400],
+    "max_depth": [3, 4, 5, 6, None],
+    "max_leaf_nodes": [15, 31, 63],
+    "min_samples_leaf": [20, 50, 100, 200],
+    "l2_regularization": [0.0, 1.0, 5.0, 10.0],
 }
 
 def convertir_param_grid(step : str, param_grid : dict):
