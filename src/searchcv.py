@@ -5,7 +5,7 @@ from sklearn.model_selection import GridSearchCV, GroupKFold, RandomizedSearchCV
 
 from src.modelos import armar_xy, atributos_gr
 
-# Modelos de árbol #
+# Modelos lineales #
 
 GRID_LINEAR = {
     "fit_intercept": [True, False],
