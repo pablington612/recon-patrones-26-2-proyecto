@@ -39,6 +39,8 @@ Cada pozo es un DataFrame aparte, porque todo el problema se trabaja pozo por po
 
 `preprocesar_pozo` (en `src/preprocesamiento.py`) quita las columnas exclusivas de entrenamiento, recorta picos extremos de `GR`, interpola huecos cortos y marca `GR_isna` y `GR_hueco_largo`. Los pozos de `test/` deben recibir el mismo preprocesamiento.
 
+Además, `cargar_pozos` (`con_typewell=True` por defecto) adjunta automáticamente el `typewell` de cada pozo (`TVT` y `GR`) en `df.attrs["typewell"]`, y `preprocesar_pozo` también recorta su `GR` a `[0, 300]` API. Gracias a esto, tanto en validación como en `test/`, basta pasar el conjunto de atributos deseado en el parámetro `atributos` de `ajustar_sklearn`, `grid_search_por_pozo` o `random_search_por_pozo` (`atributos_basicos`, `atributos_gr`, `atributos_typewell` o `atributos_pre_ps_multiescala`).
+
 ## 2. Medir las líneas base
 
 ```python
@@ -173,7 +175,7 @@ Falta describir en este documento:
 - [x] **Paso 8:** el código que arma `submission.csv` (`generar_envio` en `src/envio.py`).
 - [x] **Paso 4:** las columnas exactas de `experimentos.csv` y `experimentos_meta.csv`.
 - [ ] **Reproducibilidad:** fijar semillas (`random_state` en los modelos y en `random_search_por_pozo`). El tiempo ya se mide con `time.perf_counter()` y se guarda en `duracion_s`; la columna `semilla` existe, pero hay que llenarla.
-- [ ] **Atributos:** el flujo usa `atributos_gr` (geometría, tendencia y GR). Falta documentar cómo se integrarían atributos del typewell, que aún no se usan.
+- [x] **Atributos:** documentado en el paso 1 cómo `cargar_pozos` y `preprocesar_pozo` adjuntan el `typewell` para usar `atributos_typewell` y `atributos_pre_ps_multiescala` mediante el parámetro `atributos`.
 - [ ] **Elección de `paso`, `k` y `n_iter`:** criterios para decidirlos, y si el modelo final debe entrenarse con `paso=1`.
 - [ ] **Qué hacer si el RMSE anidado y el leaderboard no se parecen** (punto 3 del README).
 - [x] **Inconsistencia B2/B0:** corregida en el paso 2; la línea base a vencer es B0.
