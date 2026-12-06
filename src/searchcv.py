@@ -21,6 +21,7 @@ GRID_RIDGE = {
 
 # Random Forest Regressor
 GRID_RF = {
+    "n_estimators": [100, 200],
     "max_depth": [8, 12],
     "min_samples_leaf": [20, 50],
 }
