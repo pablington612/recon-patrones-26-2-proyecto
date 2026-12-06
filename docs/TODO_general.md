@@ -11,13 +11,13 @@ Pendientes encontrados al revisar `libretas/03-modelos.ipynb` antes de correrla 
 
 ## Ajuste de hiperparámetros
 
-- [ ] **Guardar los `best_params_` de cada fold.** Ahora solo se imprimen en `ajustar_*_gs` / `ajustar_*_rs`, y `registrar` solo guarda el grid. Si se pierde la salida de la celda, no hay forma de revisar qué tan estables son entre folds (lo que pide la nota del final de la sección). Idea: juntarlos en una lista y pasarlos a `registrar` en `hiperparametros` o `notas`.
+- [x] **Guardar los `best_params_` de cada fold.** Ahora solo se imprimen en `ajustar_*_gs` / `ajustar_*_rs`, y `registrar` solo guarda el grid. Si se pierde la salida de la celda, no hay forma de revisar qué tan estables son entre folds (lo que pide la nota del final de la sección). Idea: juntarlos en una lista y pasarlos a `registrar` en `hiperparametros` o `notas`.
 - [x] **El GridSearch de RF no se compara de forma justa con el RF base.** La búsqueda usa `n_estimators=100`, el RF base usa 200 y `GRID_RF` no incluye `n_estimators`. Si sale peor, parte de la diferencia puede ser el número de árboles.
 - [ ] **Early stopping de HGB.** Con más de 10 000 filas, `HistGradientBoostingRegressor` lo activa solo y separa un 10 % al azar (no agrupado por pozo). Por eso `max_iter` en `DIST_HGB` influye poco. Tenerlo en cuenta al interpretar resultados (o fijar `early_stopping=False`).
 - [ ] **Tiempo de ejecución.** Es búsqueda anidada (5 folds de fuera × 5 de dentro × combinaciones):
 
   | Búsqueda   | Ajustes |
-  |------------|---------|
+  | ---------- | ------- |
   | RF grid    | 100     |
   | HGB grid   | 200     |
   | RF random  | 250     |
