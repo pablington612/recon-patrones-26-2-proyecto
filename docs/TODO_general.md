@@ -13,7 +13,9 @@ Pendientes encontrados al revisar `libretas/03-modelos.ipynb` antes de correrla 
 
 - [x] **Guardar los `best_params_` de cada fold.** Ahora solo se imprimen en `ajustar_*_gs` / `ajustar_*_rs`, y `registrar` solo guarda el grid. Si se pierde la salida de la celda, no hay forma de revisar qué tan estables son entre folds (lo que pide la nota del final de la sección). Idea: juntarlos en una lista y pasarlos a `registrar` en `hiperparametros` o `notas`.
 - [x] **El GridSearch de RF no se compara de forma justa con el RF base.** La búsqueda usa `n_estimators=100`, el RF base usa 200 y `GRID_RF` no incluye `n_estimators`. Si sale peor, parte de la diferencia puede ser el número de árboles.
-- [ ] **Early stopping de HGB.** Con más de 10 000 filas, `HistGradientBoostingRegressor` lo activa solo y separa un 10 % al azar (no agrupado por pozo). Por eso `max_iter` en `DIST_HGB` influye poco. Tenerlo en cuenta al interpretar resultados (o fijar `early_stopping=False`).
+- [~] **Early stopping de HGB.** Con más de 10 000 filas, `HistGradientBoostingRegressor` lo activa solo y separa un 10 % al azar (no agrupado por pozo). Por eso `max_iter` en `DIST_HGB` influye poco. Tenerlo en cuenta al interpretar resultados (o fijar `early_stopping=False`).
+  - Hecho: `early_stopping=False` en los HGB de la libreta 3 (HGB + Multiescala, HGB + Typewell, GridSearch y RandomSearch).
+  - **Falta correrlo:** volver a correr la celda de HGB + Multiescala y ejecutar las celdas de HGB + Typewell, GridSearch y RandomSearch, que aún no se han corrido. Ahora tardan más: entrenan siempre las `max_iter` iteraciones completas.
 - [ ] **Tiempo de ejecución.** Es búsqueda anidada (5 folds de fuera × 5 de dentro × combinaciones):
 
   | Búsqueda   | Ajustes |
