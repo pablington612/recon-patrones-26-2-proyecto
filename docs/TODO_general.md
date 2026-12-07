@@ -13,24 +13,24 @@ Pendientes encontrados al revisar `libretas/03-modelos.ipynb` antes de correrla 
 
 - [x] **Guardar los `best_params_` de cada fold.** Ahora solo se imprimen en `ajustar_*_gs` / `ajustar_*_rs`, y `registrar` solo guarda el grid. Si se pierde la salida de la celda, no hay forma de revisar qué tan estables son entre folds (lo que pide la nota del final de la sección). Idea: juntarlos en una lista y pasarlos a `registrar` en `hiperparametros` o `notas`.
 - [x] **El GridSearch de RF no se compara de forma justa con el RF base.** La búsqueda usa `n_estimators=100`, el RF base usa 200 y `GRID_RF` no incluye `n_estimators`. Si sale peor, parte de la diferencia puede ser el número de árboles.
-- [~] **Early stopping de HGB.** Con más de 10 000 filas, `HistGradientBoostingRegressor` lo activa solo y separa un 10 % al azar (no agrupado por pozo). Por eso `max_iter` en `DIST_HGB` influye poco. Tenerlo en cuenta al interpretar resultados (o fijar `early_stopping=False`).
+- [x] **Early stopping de HGB.** Con más de 10 000 filas, `HistGradientBoostingRegressor` lo activa solo y separa un 10 % al azar (no agrupado por pozo). Por eso `max_iter` en `DIST_HGB` influye poco. Tenerlo en cuenta al interpretar resultados (o fijar `early_stopping=False`).
   - Hecho: `early_stopping=False` en los HGB de la libreta 3 (HGB + Multiescala, HGB + Typewell, GridSearch y RandomSearch).
-  - **Falta correrlo:** volver a correr la celda de HGB + Multiescala y ejecutar las celdas de HGB + Typewell, GridSearch y RandomSearch, que aún no se han corrido. Ahora tardan más: entrenan siempre las `max_iter` iteraciones completas.
-- [ ] **Tiempo de ejecución.** Es búsqueda anidada (5 folds de fuera × 5 de dentro × combinaciones):
 
-  | Búsqueda   | Ajustes |
-  | ---------- | ------- |
-  | RF grid    | 100     |
-  | HGB grid   | 200     |
-  | RF random  | 250     |
-  | HGB random | 250     |
+- [x] **Tiempo de ejecución.** Es búsqueda anidada (5 folds de fuera × 5 de dentro × combinaciones). Tiempos medidos al correr la libreta 3 completa (`duracion_s` en `experimentos_meta.csv`):
 
-  El RF random es el más pesado (`max_depth=None`, `min_samples_leaf=5`, hasta 300 árboles). Además, `atributos_typewell` (con el HMM) se recalcula en cada fold dos veces: en la búsqueda y en el ajuste final.
+  | Búsqueda   | Ajustes | Tiempo medido |
+  | ---------- | ------- | ------------- |
+  | RF grid    | 200     | ~89 min       |
+  | HGB grid   | 200     | ~4 min        |
+  | RF random  | 250     | ~72 min       |
+  | HGB random | 250     | ~6 min        |
+
+  Las dos búsquedas de RF concentran casi todo el tiempo. El RF random es el más pesado por celda (`max_depth=None`, `min_samples_leaf=5`, hasta 300 árboles). Además, `atributos_typewell` (con el HMM) se recalcula en cada fold dos veces: en la búsqueda y en el ajuste final. Los tiempos dependen de la máquina; la libreta 3 completa tarda unas 3 horas.
 
 ## Limpieza menor
 
 - [x] Celda de Ridge con RandomSearch: imprime "GridSearch" pero se registra como "RandomSearch".
 - [x] Quitar "**!ESTO ES UN ESQUELETO!**" y actualizar el checklist del inicio de la libreta 3.
-- [ ] Completar el TODO de la explicación en "Con GR y GR_isna".
+- [x] Completar el TODO de la explicación en "Con GR y GR_isna".
 - [x] `src/searchcv.py`, línea 8: el comentario de los grids lineales dice "Modelos de árbol".
-- [ ] La nota de `HGB + Multiescala` ("Empeora frente a HGB + Typewell") depende de un resultado que todavía no se corre; revisarla después.
+- [x] La nota de `HGB + Multiescala` ("Empeora frente a HGB + Typewell") depende de un resultado que todavía no se corre; revisarla después.
