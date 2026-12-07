@@ -29,7 +29,7 @@ Pendientes encontrados al revisar `libretas/03-modelos.ipynb` antes de correrla 
 
 ## Limpieza menor
 
-- [ ] Celda de Ridge con RandomSearch: imprime "GridSearch" pero se registra como "RandomSearch".
+- [x] Celda de Ridge con RandomSearch: imprime "GridSearch" pero se registra como "RandomSearch".
 - [x] Quitar "**!ESTO ES UN ESQUELETO!**" y actualizar el checklist del inicio de la libreta 3.
 - [ ] Completar el TODO de la explicación en "Con GR y GR_isna".
 - [x] `src/searchcv.py`, línea 8: el comentario de los grids lineales dice "Modelos de árbol".
