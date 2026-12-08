@@ -23,3 +23,5 @@ M17,"{""ridge__alpha"": 100.0, ""con_hmm_guiado"": false}",atributos_typewell + 
 M18,"{""max_depth"": 5, ""l2_regularization"": 5.0, ""con_hmm_guiado"": false}",atributos_typewell + MapaVecinos,10.0,5,0.0,"[10.6889, 10.2448, 9.8121, 11.6504, 10.9433]",170.67812580009922,808431f
 M19,"{""ridge__alpha"": 100.0, ""con_hmm_guiado"": true}",atributos_typewell + MapaVecinos + HMM guiado,10.0,5,,"[9.4396, 9.4565, 9.6392, 11.5362, 10.4215]",123.29595669987611,808431f
 M20,"{""max_depth"": 5, ""l2_regularization"": 5.0, ""con_hmm_guiado"": true}",atributos_typewell + MapaVecinos + HMM guiado,10.0,5,0.0,"[9.8502, 9.2228, 9.1959, 10.6656, 10.1123]",153.39585680002347,808431f
+M21,"{""con_hmm_guiado"": true}",atributos_typewell + MapaVecinos + HMM guiado,10.0,5,,"[9.4403, 9.4569, 9.6393, 11.5365, 10.4223]",109.18970790016465,df4a8b0
+M22,"{""n_estimators"": 200, ""max_depth"": 16, ""min_samples_leaf"": 100, ""max_features"": 0.3, ""con_hmm_guiado"": true}",atributos_typewell + MapaVecinos + HMM guiado,10.0,5,0.0,"[9.6935, 8.9726, 8.7481, 9.9917, 10.0079]",1080.13088039984,df4a8b0
