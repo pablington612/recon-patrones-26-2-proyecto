@@ -157,6 +157,7 @@ La implementación reutilizable vive en [`src/validacion.py`](src/validacion.py)
 | Envío / Modelo | RMSE validación (`cv_por_pozo`, ft) | Dispersión entre *folds* (Media ± Std, ft) | *Leaderboard* público (ft) | *Leaderboard* privado (ft) |
 | :--- | :---: | :---: | :---: | :---: |
 | `B0`: Persistencia (`TVT = TVT_PS`) | 15.910 | 15.89 ± 1.00 | 15.883 | 14.488 |
+| `M15`: `RandomForestRegressor` + `atributos_typewell` | 14.278 | 14.27 ± 0.85 | 14.144 | 13.791 |
 
 </details>
 
