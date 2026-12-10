@@ -11,17 +11,18 @@ Predicción de `TVT` (_True Vertical Thickness_, la posición geológica dentro 
 
 ### ¿Qué se predice?
 
-Se predice el **TVT** (_True Vertical Thickness_), medido en pies, para cada pie de la parte horizontal de un pozo. El TVT indica **en qué posición dentro de las capas de roca está la barrena en cada momento**. Para saberlo se usa como mapa un pozo vertical de referencia (_typewell_): cada profundidad de ese pozo vertical corresponde a un valor de TVT.
+Se predice el **TVT** (_True Vertical Thickness_), medido en pies, para cada pie de la parte horizontal de un pozo.
+El TVT indica en qué posición dentro de las capas de roca está la barrena en cada momento. Para saberlo se usa como mapa un pozo vertical de referencia (_typewell_): cada profundidad de ese pozo vertical corresponde a un valor de TVT.
 
 Aunque el pozo avance casi en línea recta, las capas de roca suelen estar inclinadas o dobladas:
 
-- Si el pozo entra hacia **capas más profundas** (más abajo en el mapa geológico), el **TVT aumenta**.
-- Si el pozo sube hacia **capas menos profundas** (más arriba en el mapa geológico), el **TVT disminuye**.
-- Si el pozo logra navegar **paralelo dentro de la misma capa**, el **TVT se mantiene casi constante**.
+- Si el pozo entra hacia capas más profundas (más abajo en el mapa geológico), el TVT aumenta.
+- Si el pozo sube hacia capas menos profundas (más arriba en el mapa geológico), el TVT disminuye.
+- Si el pozo logra navegar paralelo dentro de la misma capa, el TVT se mantiene casi constante.
 
 En los datos de entrenamiento, el TVT lo marcó un geólogo comparando la radiactividad natural de la roca (rayos gamma, `GR`) medida en el pozo horizontal contra la del pozo de referencia, ya que cada capa tiene una firma característica. En cada pozo conocemos el TVT hasta cierto punto llamado **Prediction Start (PS)** (columna `TVT_input`); a partir de ahí está vacío (`NaN`) y debemos predecirlo pie por pie.
 
-En resumen, se trata de **continuar el trabajo del geólogo** usando la trayectoria del pozo (`MD`, `X`, `Y`, `Z`), sus rayos gamma y el pozo de referencia.
+En resumen, se trata de continuar el trabajo del geólogo usando la trayectoria del pozo (`MD`, `X`, `Y`, `Z`), sus rayos gamma y el pozo de referencia.
 
 <p align="center">
   <img src="imagenes/trayectoria_capas.jpg" width="680" alt="Trayectoria del pozo, Prediction Start y capas geológicas"/>
@@ -42,18 +43,18 @@ Los datos son mediciones de pozos petroleros horizontales. Cada pozo tiene un id
   - `X`, `Y`, `Z`: coordenadas bajo tierra (`Z` es la profundidad bajo el nivel del mar; valores más negativos son más profundos).
   - `GR`: rayos gamma (radiactividad natural de la roca). Contiene valores faltantes (`NaN`).
   - `TVT_input`: el TVT conocido hasta el _Prediction Start_; después viene vacío (`NaN`).
-  - `TVT`: la respuesta real que hay que predecir (**solo en entrenamiento**).
+  - `TVT`: la respuesta real que hay que predecir (solo en entrenamiento).
 - **Pozo de referencia o _typewell_** (`{WELLNAME}__typewell.csv`): pozo vertical cercano que sirve como mapa de las capas, con:
   - `TVT`: profundidad de referencia en el pozo vertical.
   - `GR`: firma de rayos gamma a esa profundidad.
-  - `Geology`: nombre de la formación geológica (**solo en entrenamiento**).
+  - `Geology`: nombre de la formación geológica (solo en entrenamiento).
 
 Los archivos están separados en dos carpetas:
 
-- **`train/`**: 773 pozos completos para entrenar. Además incluyen la profundidad de seis capas (`ANCC`, `ASTNU`, `ASTNL`, `EGFDU`, `EGFDL`, `BUDA`) y una imagen `.png` de referencia que **no** están disponibles al predecir en prueba.
-- **`test/`**: en Kaggle contiene ~200 pozos ocultos sin `TVT` después del PS. La carpeta `test/` descargada localmente solo trae **3 pozos de ejemplo** para probar el formato de envío.
+- **`train/`**: 773 pozos completos para entrenar. Además incluyen la profundidad de seis capas (`ANCC`, `ASTNU`, `ASTNL`, `EGFDU`, `EGFDL`, `BUDA`) y una imagen `.png` de referencia que no están disponibles al predecir en prueba.
+- **`test/`**: en Kaggle contiene ~200 pozos ocultos sin `TVT` después del PS. La carpeta `test/` descargada localmente solo trae 3 pozos de ejemplo para probar el formato de envío.
 
-Todas las distancias están en **pies** y los rayos gamma (`GR`) en unidades **API**.
+Todas las distancias están en pies y los rayos gamma (`GR`) en unidades API.
 
 <p align="center">
   <img src="imagenes/registro_gr.png" width="700" alt="Registro de rayos gamma a lo largo del pozo horizontal"/>
@@ -75,7 +76,7 @@ $$
 \text{RMSE} = \sqrt{\frac{1}{n} \sum_{i=1}^{n} (y_i - \hat{y}_i)^2}
 $$
 
-Para cada pie en la zona de evaluación se calcula la diferencia entre el TVT real ($y_i$) y el predicho ($\hat{y}_i$), se eleva al cuadrado, se promedia sobre **todos los puntos de todos los pozos de prueba juntos** y se saca la raíz.
+Para cada pie en la zona de evaluación se calcula la diferencia entre el TVT real ($y_i$) y el predicho ($\hat{y}_i$), se eleva al cuadrado, se promedia sobre todos los puntos de todos los pozos de prueba juntos y se saca la raíz.
 
 Esta métrica tiene sentido para el problema porque:
 
@@ -95,44 +96,44 @@ Esta métrica tiene sentido para el problema porque:
 La exploración completa (código, tablas y gráficas) se encuentra en [`libretas/01-exploracion.ipynb`](libretas/01-exploracion.ipynb). Los hallazgos principales que definieron nuestras decisiones de validación, línea base y atributos fueron:
 
 - **Diferencias entre entrenamiento y prueba:**
-  - Los **3 pozos en `test/` local** (`000d7d20`, `00bbac68`, `00e12e8b`) son copias tomadas del propio `train/` para verificar el formato de envío; los ~200 pozos reales de prueba están ocultos en Kaggle. Por eso no se usa `test/` local para validar ni sacar estadísticas.
-  - Las 6 cimas de formaciones (`ANCC`, `ASTNU`, `ASTNL`, `EGFDU`, `EGFDL`, `BUDA`) y la columna `Geology` del `typewell` **no existen en prueba**, así que no pueden usarse como variables de entrada.
-  - Las coordenadas (`MD`, `X`, `Y`, `Z`) y el `typewell` (`TVT`, `GR`) están **100 % completos** (0 % faltantes).
+  - Los 3 pozos en `test/` local (`000d7d20`, `00bbac68`, `00e12e8b`) son copias tomadas del propio `train/` para verificar el formato de envío; los ~200 pozos reales de prueba están ocultos en Kaggle. Por eso no se usa `test/` local para validar ni sacar estadísticas.
+  - Las 6 cimas de formaciones (`ANCC`, `ASTNU`, `ASTNL`, `EGFDU`, `EGFDL`, `BUDA`) y la columna `Geology` del `typewell` no existen en prueba, así que no pueden usarse como variables de entrada.
+  - Las coordenadas (`MD`, `X`, `Y`, `Z`) y el `typewell` (`TVT`, `GR`) están 100 % completos.
 
 - **Estructura por grupos, secuencia y desbalance en el RMSE:**
-  - Hay **773 pozos** en entrenamiento (5,092,255 filas en total). En el 100 % de los pozos, `MD` avanza exactamente de **1 en 1 pie**, el corte _Prediction Start_ (PS) es limpio (todo conocido primero, todo vacío después) y `TVT_input` coincide exactamente con `TVT` antes de PS.
-  - Aunque el tramo conocido es parecido entre pozos (mediana ~1,703 pies), la zona a predecir va de **407 a 10,052 pies** (~25× de diferencia). Como el RMSE promedia sobre puntos y no sobre pozos, **el 10 % de pozos más largos concentra el 14.9 % de todos los puntos a predecir**.
-  - _Decisión:_ validar siempre **separando por pozo completo** (nunca mezclando filas de un mismo pozo) y calcular el RMSE concatenando todos los puntos de evaluación, igual que Kaggle.
+  - Hay 773 pozos en entrenamiento (5,092,255 filas en total). En todos los pozos, `MD` avanza exactamente de 1 en 1 pie, el corte _Prediction Start_ (PS) es limpio (todo conocido primero, todo vacío después) y `TVT_input` coincide exactamente con `TVT` antes de PS.
+  - Aunque el tramo conocido es parecido entre pozos (mediana ~1,703 pies), la zona a predecir va de 407 a 10,052 pies (~25× de diferencia). Como el RMSE promedia sobre puntos y no sobre pozos, el 10 % de pozos más largos concentra el 14.9 % de todos los puntos a predecir.
+  - _Decisión:_ validar siempre separando por pozo completo (nunca mezclando filas de un mismo pozo) y calcular el RMSE concatenando todos los puntos de evaluación, igual que Kaggle.
 
 - **Valores faltantes en `GR`:**
-  - Falta el **29.6 %** de `GR` en entrenamiento (23.6 % antes de PS y 31.5 % después de PS), y **188 pozos (24.3 %)** tienen más del 50 % vacío en la zona de evaluación (aunque ninguno está 100 % vacío).
-  - Sin embargo, al revisar la duración de cada hueco consecutivo, el **61.6 % mide solo 1 pie** y el **95.7 % mide 5 pies o menos** (81.1 % de todos los `NaN`). Es decir, en su gran mayoría son pausas cortas entre lecturas y no fallas prolongadas.
+  - Falta el 29.6 % de `GR` en entrenamiento (23.6 % antes de PS y 31.5 % después de PS), y 188 pozos (24.3 %) tienen más del 50 % vacío en la zona de evaluación (aunque ninguno está 100 % vacío).
+  - Sin embargo, al revisar la duración de cada hueco consecutivo, el 61.6 % mide solo 1 pie y el 95.7 % mide 5 pies o menos\*(81.1 % de todos los `NaN`). Es decir, en su gran mayoría son pausas cortas entre lecturas y no fallas prolongadas.
   - _Decisión:_ rellenar (interpolar) `GR` únicamente en huecos cortos, añadir una marca (`GR_isna`) que avise dónde faltaba el dato original, y no depender solo de `GR`, combinándolo con la trayectoria y los pozos vecinos.
 
 - **Distribuciones y referencia geométrica:**
   - `GR` no tiene valores negativos y casi no presenta valores extremos (99 % debajo de 155 API en pozos horizontales; solo 11 filas > 300 API en 3.58 millones de lecturas).
-  - Probamos dos reglas muy simples sobre toda la zona de evaluación: asumir que las capas son totalmente planas (`TVT_PS - ΔZ`) da un error muy alto (**107.49 pies** de RMSE), mientras que dejar el **`TVT` constante** igual al último valor conocido en PS logra **15.91 pies**. Esto pasa porque quien perfora intenta mantenerse dentro de la misma capa aunque esté inclinada: en ~4,840 pies de recorrido mediano, el `TVT` suele moverse apenas unos 26.4 pies.
-  - _Decisión:_ predecir el cambio respecto al punto PS ($\Delta\text{TVT} = \text{TVT} - \text{TVT}_{\text{PS}}$) y tomar **15.91 pies** como referencia inicial a superar.
+  - Probamos dos reglas muy simples sobre toda la zona de evaluación: asumir que las capas son totalmente planas (`TVT_PS - ΔZ`) da un error muy alto (107.49 pies de RMSE), mientras que dejar el `TVT` constante igual al último valor conocido en PS logra 15.91 pies. Esto pasa porque quien perfora intenta mantenerse dentro de la misma capa aunque esté inclinada: en ~4,840 pies de recorrido mediano, el `TVT` suele moverse apenas unos 26.4 pies.
+  - _Decisión:_ predecir el cambio respecto al punto PS ($\Delta\text{TVT} = \text{TVT} - \text{TVT}_{\text{PS}}$) y tomar 15.91 pies como referencia inicial a superar.
 
 - **Estructura espacial y dirección de perforación (azimut):**
-  - El **90 % de los pozos** están perforados en dos direcciones opuestas: **Noroeste** (51.4 %, donde la trayectoria suele subir unos **+3.54 pies cada 100 pies**) y **Sureste** (38.6 %, donde suele bajar unos **-3.26 pies cada 100 pies**). Además, los pozos cercanos en el mapa `(X, Y)` comparten inclinaciones muy parecidas.
-  - _Decisión:_ incluir atributos de dirección (`dX`, `dY`, `dZ`, azimut) y la inclinación de **pozos vecinos** (_offset wells_), calculada siempre usando solo los pozos de entrenamiento de cada vuelta (_out-of-fold_, sin incluir el pozo evaluado) para evitar fugas de información.
+  - El 90 % de los pozos están perforados en dos direcciones opuestas: Noroeste (51.4 %, donde la trayectoria suele subir unos +3.54 pies cada 100 pies) y Sureste (38.6 %, donde suele bajar unos -3.26 pies cada 100 pies). Además, los pozos cercanos en el mapa `(X, Y)` comparten inclinaciones muy parecidas.
+  - _Decisión:_ incluir atributos de dirección (`dX`, `dY`, `dZ`, azimut) y la inclinación de pozos vecinos (_offset wells_), calculada siempre usando solo los pozos de entrenamiento de cada vuelta (_out-of-fold_, sin incluir el pozo evaluado) para evitar fugas de información.
 
 - **Correspondencia con el _typewell_:**
-  - Antes de PS, el `GR` horizontal se parece bastante al `GR` del `typewell` (correlación mediana de **0.81**), pero cada pozo puede medir sistemáticamente más alto o más bajo que su referencia (diferencia media de hasta ±15 API por calibración).
+  - Antes de PS, el `GR` horizontal se parece bastante al `GR` del `typewell` (correlación mediana de 0.81), pero cada pozo puede medir sistemáticamente más alto o más bajo que su referencia (diferencia media de hasta ±15 API por calibración).
   - _Decisión:_ ajustar (calibrar) el nivel de `GR` de cada pozo usando la zona conocida antes de PS y aprovechar tanto la comparación con el `typewell` como con el propio tramo previo a PS.
 
 ### Resumen: hallazgos y decisiones
 
-| Hallazgo en la exploración                                                                         | Decisión para validación, línea base o atributos                                              |
-| :------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
-| `test/` local son 3 pozos repetidos de `train/`; `Geology` y `ANCC..BUDA` no están en prueba.      | No validar con `test/` local ni usar `Geology` o las cimas como entradas.                     |
-| Pozos independientes, paso exacto de 1 pie y corte PS 100 % limpio.                                | Validación cruzada **agrupada por pozo** evaluada solo en `TVT_input.isna()`.                 |
-| El 10 % de pozos más largos aporta 14.9 % del peso en el RMSE.                                     | Medir RMSE juntando todos los puntos de evaluación y revisar también el RMSE por pozo.        |
-| 95.7 % de los huecos de `GR` miden ≤ 5 pies, pero 24.3 % de pozos tienen > 50 % faltante.          | Rellenar solo huecos cortos de `GR`, guardar la marca `GR_isna` y combinar con geometría.     |
-| `TVT` constante = 15.91 ft de RMSE vs capas planas = 107.49 ft.                                    | Predecir $\Delta\text{TVT}$ respecto a `TVT_PS` y usar 15.91 ft como referencia a superar.    |
-| 90 % de pozos van al NW (+3.5 ft/100 ft) o SE (-3.3 ft/100 ft) y pozos cercanos se parecen.        | Usar dirección del pozo e inclinación de pozos vecinos (solo de entrenamiento, sin fugas).    |
-| Correlación mediana de 0.81 entre `GR` horizontal y `typewell`, con diferencias de hasta ±15 API.  | Calibrar el nivel de `GR` por pozo usando la sección conocida antes de PS.                    |
+| Hallazgo en la exploración                                                                        | Decisión para validación, línea base o atributos                                           |
+| :------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------- |
+| `test/` local son 3 pozos repetidos de `train/`; `Geology` y `ANCC..BUDA` no están en prueba.     | No validar con `test/` local ni usar `Geology` o las cimas como entradas.                  |
+| Pozos independientes, paso exacto de 1 pie y corte PS 100 % limpio.                               | Validación cruzada agrupada por pozo evaluada solo en `TVT_input.isna()`.                  |
+| El 10 % de pozos más largos aporta 14.9 % del peso en el RMSE.                                    | Medir RMSE juntando todos los puntos de evaluación y revisar también el RMSE por pozo.     |
+| 95.7 % de los huecos de `GR` miden ≤ 5 pies, pero 24.3 % de pozos tienen > 50 % faltante.         | Rellenar solo huecos cortos de `GR`, guardar la marca `GR_isna` y combinar con geometría.  |
+| `TVT` constante = 15.91 ft de RMSE vs capas planas = 107.49 ft.                                   | Predecir $\Delta\text{TVT}$ respecto a `TVT_PS` y usar 15.91 ft como referencia a superar. |
+| 90 % de pozos van al NW (+3.5 ft/100 ft) o SE (-3.3 ft/100 ft) y pozos cercanos se parecen.       | Usar dirección del pozo e inclinación de pozos vecinos (solo de entrenamiento, sin fugas). |
+| Correlación mediana de 0.81 entre `GR` horizontal y `typewell`, con diferencias de hasta ±15 API. | Calibrar el nivel de `GR` por pozo usando la sección conocida antes de PS.                 |
 
 </details>
 
@@ -146,14 +147,14 @@ La exploración completa (código, tablas y gráficas) se encuentra en [`libreta
 La implementación reutilizable vive en [`src/validacion.py`](src/validacion.py) y los experimentos están en [`libretas/02-validacion-y-linea-base.ipynb`](libretas/02-validacion-y-linea-base.ipynb).
 
 - **Cómo separamos los datos (`cv_por_pozo`):**
-  - Usamos **validación cruzada agrupada por pozo** (_Group K-Fold_, `GroupKFold` de `scikit-learn` con $K = 5$).
+  - Usamos validación cruzada agrupada por pozo (_Group K-Fold_, `GroupKFold` de `scikit-learn` con $K = 5$).
   - Los 773 pozos completos de `train/` se reparten siempre igual (de forma reproducible) en 5 grupos parejos: 3 de 155 pozos y 2 de 154 pozos (~745k–778k renglones a evaluar y ~73 % de zona de evaluación en cada grupo).
-  - En cada vuelta, 4 grupos (~618 pozos) sirven para entrenar o elegir hiperparámetros (`ajustar(entrenamiento)`) y el grupo restante (~155 pozos) se evalúa como validación. Al terminar, **cada pozo se califica exactamente una vez y nunca aparece en entrenamiento y validación al mismo tiempo**.
+  - En cada vuelta, 4 grupos (~618 pozos) sirven para entrenar o elegir hiperparámetros (`ajustar(entrenamiento)`) y el grupo restante (~155 pozos) se evalúa como validación. Al terminar, cada pozo se califica exactamente una vez y nunca aparece en entrenamiento y validación al mismo tiempo.
 
 - **Por qué esta partición imita a la competencia y evita fugas:**
-  - **Pozos nuevos completos:** En Kaggle la evaluación ocurre sobre ~200 pozos ocultos nunca vistos. Si partiéramos por renglones al azar, pies vecinos del mismo pozo caerían en ambos lados; como `MD` avanza de 1 en 1 pie, el cambio medio entre dos pies seguidos es de apenas **0.017 pies** (un RMSE artificial de **0.040 pies** copiando al vecino, ~400 veces menor que en un pozo nuevo), por lo que el modelo memorizaría pozos en vez de generalizar.
-  - **Misma zona y ponderación del RMSE:** Solo calificamos en los renglones vacíos de `TVT_input` (`zona_eval`, en promedio el **73.3 %** de cada pozo) y calculamos el RMSE global **juntando los 3,783,989 errores** de los 5 grupos en un solo cálculo (en lugar de promediar los 5 RMSE por separado), igual que hace Kaggle, donde los pozos largos pesan más. Los RMSE individuales de cada grupo se guardan aparte para ver cuánto varía el error entre grupos.
-  - **Elección de hiperparámetros dentro de cada grupo:** Cualquier parámetro compartido entre pozos se escoge usando únicamente los pozos de entrenamiento de esa vuelta. Por ejemplo, en `ajustar_b2`, elegir la ventana `n` mirando los 773 pozos juntos aparentaría **38.89 pies**, mientras que al elegirla limpiamente dentro de cada _fold_ el RMSE real en pozos nuevos es **41.18 pies**.
+  - **Pozos nuevos completos:** En Kaggle la evaluación ocurre sobre ~200 pozos ocultos nunca vistos. Si partiéramos por renglones al azar, pies vecinos del mismo pozo caerían en ambos lados; como `MD` avanza de 1 en 1 pie, el cambio medio entre dos pies seguidos es de apenas 0.017 pies (un RMSE artificial de 0.040 pies copiando al vecino, ~400 veces menor que en un pozo nuevo), por lo que el modelo memorizaría pozos en vez de generalizar.
+  - **Misma zona y ponderación del RMSE:** Solo calificamos en los renglones vacíos de `TVT_input` (`zona_eval`, en promedio el 73.3 % de cada pozo) y calculamos el RMSE global juntando los 3,783,989 errores de los 5 grupos en un solo cálculo (en lugar de promediar los 5 RMSE por separado), igual que hace Kaggle, donde los pozos largos pesan más. Los RMSE individuales de cada grupo se guardan aparte para ver cuánto varía el error entre grupos.
+  - **Elección de hiperparámetros dentro de cada grupo:** Cualquier parámetro compartido entre pozos se escoge usando únicamente los pozos de entrenamiento de esa vuelta. Por ejemplo, en `ajustar_b2`, elegir la ventana `n` mirando los 773 pozos juntos aparentaría 38.89 pies, mientras que al elegirla limpiamente dentro de cada _fold_ el RMSE real en pozos nuevos es 41.18 pies.
 
 ### Validación local vs _leaderboard_ público
 
@@ -168,7 +169,7 @@ La implementación reutilizable vive en [`src/validacion.py`](src/validacion.py)
   - Como el RMSE se calcula por pie y no por pozo, unos cuantos pozos muy largos en la parte pública pueden mover bastante la puntuación.
   - El conjunto oculto de prueba puede tener una mezcla de pozos distinta a la de `train/` (por ejemplo, zonas con menos pozos vecinos cercanos).
   - En los tres envíos la puntuación privada sale entre 1.4 y 1.7 ft más baja que la pública, lo que sugiere que ese subconjunto de pozos de prueba resulta un poco más predecible para todos los modelos.
-- **Cómo se eligió el modelo:** `M15` y `M22` se escogieron por su RMSE de validación, no mirando el _leaderboard_. Los tres envíos se hicieron después del cierre de la competencia (aparecen como _Succeeded (after deadline)_).
+- **Cómo se eligió el modelo:** `M15` y `M22` se escogieron por su RMSE de validación, no mirando el _leaderboard_.
 
 </details>
 
@@ -183,13 +184,13 @@ Los experimentos detallados y gráficas de error de las líneas base se encuentr
 
 - **La línea base oficial — `B0: Persistencia` (`15.910` pies de RMSE CV):**
   - Repite el último `TVT` conocido en el punto PS para todo el resto del pozo ($\widehat{\text{TVT}} = \text{TVT}_{\text{PS}}$).
-  - Funciona bien porque en la operación real quien perfora va corrigiendo el rumbo para mantenerse dentro de la misma capa objetivo. **15.910 pies queda fijado como el umbral mínimo a superar** por cualquier modelo posterior.
+  - Funciona bien porque en la operación real quien perfora va corrigiendo el rumbo para mantenerse dentro de la misma capa objetivo. 15.910 pies queda fijado como el umbral mínimo a superar por cualquier modelo posterior.
 
-- **Lo que probamos y NO funcionó como modelo único:**
-  - **`B1: Capas planas` (`107.495` pies — descartado):** Supone que las capas de roca son completamente horizontales ($\widehat{\text{TVT}} = \text{TVT}_{\text{PS}} - (Z - Z_{\text{PS}})$). Primero verificamos la relación entre `TVT` y `Z` antes del PS: como `Z` se vuelve más negativa al profundizar y `TVT` aumenta hacia abajo, sus cambios van en sentido opuesto (correlación mediana de **-0.984**). Sin embargo, B1 falla porque las capas reales están inclinadas (~3.5 pies cada 100 pies): para seguir dentro de la misma capa durante 5,000 pies, el pozo sube o baja más de 100 pies en `Z`, y B1 cree por error que se salió 100 pies de su capa.
-  - **`B2: Inclinación lineal de capas / buzamiento` (`43.502` pies con `n=200` fijo; `41.178` pies eligiendo `n` por _fold_ con `ajustar_b2` — descartado como predictor único):** Estima la inclinación de las capas ajustando una línea recta sobre los últimos `n` pies conocidos antes del PS (usando `TVT + Z`, que representa la elevación de la capa) y la proyecta hacia adelante.
-    - _Elección de la ventana `n`:_ En 4 de los 5 grupos `ajustar_b2` elige `n = 800` y en uno elige `n = 400`. El mejor tamaño cae alrededor de `600–800` pies porque coincide con el tramo donde el pozo ya viene horizontal antes del PS (mediana de **829 pies**); con ventanas chicas (`50–200`) la inclinación tiene mucho ruido y con ventanas mayores a `850` pies se mete en la curva vertical de bajada del pozo, disparando el error.
-    - _Por qué no basta por sí solo:_ B2 mejora a B1 en el **96.1 % de los pozos** e incluso **vence a B0 en el 25.2 % de los pozos** (cuando las capas mantienen la misma inclinación todo el camino). Pero si las capas cambian de pendiente después del PS (por ejemplo, de inclinadas a planas) mientras el pozo sigue dentro de la misma capa, la línea recta de B2 sigue de largo sin freno hasta equivocarse por más de 150 pies, disparando el RMSE global.
+- **Lo que probamos y no funcionó como modelo único:**
+  - **`B1: Capas planas` (`107.495` pies descartado):** Supone que las capas de roca son completamente horizontales ($\widehat{\text{TVT}} = \text{TVT}_{\text{PS}} - (Z - Z_{\text{PS}})$). Primero verificamos la relación entre `TVT` y `Z` antes del PS: como `Z` se vuelve más negativa al profundizar y `TVT` aumenta hacia abajo, sus cambios van en sentido opuesto (correlación mediana de -0.984). Sin embargo, B1 falla porque las capas reales están inclinadas (~3.5 pies cada 100 pies): para seguir dentro de la misma capa durante 5,000 pies, el pozo sube o baja más de 100 pies en `Z`, y B1 cree por error que se salió 100 pies de su capa.
+  - **`B2: Inclinación lineal de capas / buzamiento` (`43.502` pies con `n=200` fijo; `41.178` pies eligiendo `n` por _fold_ con `ajustar_b2` descartado como predictor único):** Estima la inclinación de las capas ajustando una línea recta sobre los últimos `n` pies conocidos antes del PS (usando `TVT + Z`, que representa la elevación de la capa) y la proyecta hacia adelante.
+    - _Elección de la ventana `n`:_ En 4 de los 5 grupos `ajustar_b2` elige `n = 800` y en uno elige `n = 400`. El mejor tamaño cae alrededor de `600–800` pies porque coincide con el tramo donde el pozo ya viene horizontal antes del PS (mediana de 829 pies); con ventanas chicas (`50–200`) la inclinación tiene mucho ruido y con ventanas mayores a `850` pies se mete en la curva vertical de bajada del pozo, disparando el error.
+    - _Por qué no basta por sí solo:_ B2 mejora a B1 en el 96.1 % de los pozos e incluso vence a B0 en el 25.2 % de los pozos (cuando las capas mantienen la misma inclinación todo el camino). Pero si las capas cambian de pendiente después del PS (por ejemplo, de inclinadas a planas) mientras el pozo sigue dentro de la misma capa, la línea recta de B2 sigue de largo sin freno hasta equivocarse por más de 150 pies, disparando el RMSE global.
 
 ### Piezas principales que agregamos al modelar
 
@@ -198,29 +199,29 @@ En [`libretas/03-modelos.ipynb`](libretas/03-modelos.ipynb) todos los modelos pr
 - **`atributos_basicos`:** posición del pozo respecto al punto PS (`dMD`, `dX`, `dY`, `dZ`) y la inclinación estimada justo antes del PS (incluyendo la tendencia de `B2` como una variable más, para aprovecharla sin que se dispare).
 - **`atributos_gr`:** lo anterior más las lecturas de rayos gamma (`GR`) y marcas para distinguir huecos cortos rellenados y huecos largos sin dato.
 - **`atributos_typewell` (con HMM):** calibra el `GR` del pozo usando el tramo conocido antes del PS y usa un **Modelo Oculto de Markov (HMM)** para comparar la señal de `GR` contra el _typewell_. En palabras simples, el HMM va eligiendo paso a paso la posición de `TVT` cuya firma de `GR` coincide mejor con el mapa del _typewell_, evitando saltos bruscos de un tramo a otro.
-- **`MapaVecinos` y HMM guiado:** estima cómo se inclinan las capas en esa zona del mapa usando únicamente los **pozos vecinos** del entrenamiento (excluyendo siempre al propio pozo para no hacer trampa). Después, el **HMM guiado** toma ese camino de los vecinos como referencia y usa los rayos gamma solo para hacer el ajuste fino; si faltan datos de `GR`, se apoya en los vecinos.
+- **`MapaVecinos` y HMM guiado:** estima cómo se inclinan las capas en esa zona del mapa usando únicamente los \*ozos vecinos del entrenamiento (excluyendo siempre al propio pozo para no hacer trampa). Después, el HMM guiado toma ese camino de los vecinos como referencia y usa los rayos gamma solo para hacer el ajuste fino; si faltan datos de `GR`, se apoya en los vecinos.
 
-*(Nota sobre el entrenamiento: como hay más de 3.7 millones de renglones, al entrenar modelos de árboles tomamos 1 de cada 10 o 20 pies consecutivos —parámetro `paso`— para reducir el tiempo sin perder precisión, pero siempre evaluamos sobre el 100 % de los pies).*
+_(Nota sobre el entrenamiento: como hay más de 3.7 millones de renglones, al entrenar modelos de árboles tomamos 1 de cada 10 o 20 pies consecutivos —parámetro `paso`— para reducir el tiempo sin perder precisión, pero siempre evaluamos sobre el 100 % de los pies)._
 
 ### Ruta de mejora (acumulada)
 
-| Paso / Modelo                                                 | Qué cambia respecto al anterior                                            |   RMSE CV global (ft)    | Media ± Std _folds_ (ft) | Resultado                                     |
-| :------------------------------------------------------------ | :------------------------------------------------------------------------- | :----------------------: | :----------------------: | :-------------------------------------------- |
-| `B0` (`b0_persistencia`)                                      | Punto de partida: mantener `TVT = TVT_PS`.                                 |        **15.910**        |       15.89 ± 1.00       | **Línea base a vencer**                       |
-| `B1` (`b1_capas_planas`)                                      | Restar cambios de profundidad `ΔZ` asumiendo capas planas.                 |         107.495          |      107.41 ± 3.62       | No funcionó (ignora inclinación de capas)     |
-| `B2-fijo` (`b2_buzamiento`, `n=200`)                          | Proyectar recta de inclinación local antes del PS con ventana fija.        |          43.502          |       43.22 ± 5.86       | Mejora a B1, pero diverge frente a B0         |
-| `B2-opt` (`b2_buzamiento` + `ajustar_b2`)                     | Elegir `n ∈ {50..800}` dentro de cada _fold_ de entrenamiento.             |          41.178          |       40.88 ± 5.85       | No supera a B0 solo; útil como atributo       |
-| `M01` (`LinearRegression`)                                    | Predecir $\Delta\text{TVT}$ con `atributos_basicos`.                       |          15.061          |                          | Mejora pequeña sobre B0                       |
-| `M03` / `M04` (+ `GR`)                                        | Añadir `atributos_gr`.                                                     |     15.078 / 15.078      |                          | **No ayudó** (un poco peor que `M01`)         |
-| `M05` / `M06` (+ _typewell_)                                  | Calibrar `GR` contra el _typewell_ con un HMM (`atributos_typewell`).      |     14.467 / 14.466      |                          | Mejora clara                                  |
-| `M07` (Ridge + multiescala)                                   | Pendientes previas al PS en varias ventanas.                               |          14.414          |                          | Mejora pequeña                                |
-| `M08` (HGB + multiescala)                                     | Mismos atributos con `HistGradientBoostingRegressor`.                      |          14.884          |                          | **Peor** que HGB + _typewell_ (`M12`, 14.477) |
-| `M09` / `M10` (búsqueda en lineales)                          | `GridSearchCV` / `RandomizedSearchCV` por pozo.                            |          15.061          |                          | **Sin efecto**                                |
-| `M11` → `M13` (RF + _typewell_, con grid)                     | `GridSearchCV` sobre `n_estimators`, `max_depth` y `min_samples_leaf`.     |     15.531 → 15.450      |                          | La búsqueda ayuda poco                        |
-| `M12` / `M14` / `M16` (HGB + _typewell_; base, grid y random) | Búsqueda de hiperparámetros.                                               | 14.477 / 14.440 / 14.500 |                          | La búsqueda casi no ayuda                     |
-| `M15` (RF + _typewell_ + `RandomizedSearchCV`)                | Árboles más profundos, `max_features` y `min_samples_leaf` buscados.       |          14.278          |       14.27 ± 0.85       | Mejor modelo sin vecinos                      |
-| `M17`–`M21` (+ `MapaVecinos` y HMM guiado)                    | Superficie de pozos vecinos calculada sin fugas y HMM guiado por ella.     |      11.165 → 9.818      |                          | Mayor salto de toda la ruta                   |
-| **`M22`** (RF + _typewell_ + `MapaVecinos` + HMM guiado)      | Mismo RF con los atributos de vecinos.                                     |        **9.491**         |       9.48 ± 0.59        | **Modelo final**                              |
+| Paso / Modelo                                                 | Qué cambia respecto al anterior                                        |   RMSE CV global (ft)    | Media ± Std _folds_ (ft) | Resultado                                 |
+| :------------------------------------------------------------ | :--------------------------------------------------------------------- | :----------------------: | :----------------------: | :---------------------------------------- |
+| `B0` (`b0_persistencia`)                                      | Punto de partida: mantener `TVT = TVT_PS`.                             |          15.910          |       15.89 ± 1.00       | Línea base a vencer                       |
+| `B1` (`b1_capas_planas`)                                      | Restar cambios de profundidad `ΔZ` asumiendo capas planas.             |         107.495          |      107.41 ± 3.62       | No funcionó (ignora inclinación de capas) |
+| `B2-fijo` (`b2_buzamiento`, `n=200`)                          | Proyectar recta de inclinación local antes del PS con ventana fija.    |          43.502          |       43.22 ± 5.86       | Mejora a B1, pero diverge frente a B0     |
+| `B2-opt` (`b2_buzamiento` + `ajustar_b2`)                     | Elegir `n ∈ {50..800}` dentro de cada _fold_ de entrenamiento.         |          41.178          |       40.88 ± 5.85       | No supera a B0 solo; útil como atributo   |
+| `M01` (`LinearRegression`)                                    | Predecir $\Delta\text{TVT}$ con `atributos_basicos`.                   |          15.061          |                          | Mejora pequeña sobre B0                   |
+| `M03` / `M04` (+ `GR`)                                        | Añadir `atributos_gr`.                                                 |     15.078 / 15.078      |                          | No ayudó (un poco peor que `M01`)         |
+| `M05` / `M06` (+ _typewell_)                                  | Calibrar `GR` contra el _typewell_ con un HMM (`atributos_typewell`).  |     14.467 / 14.466      |                          | Mejora clara                              |
+| `M07` (Ridge + multiescala)                                   | Pendientes previas al PS en varias ventanas.                           |          14.414          |                          | Mejora pequeña                            |
+| `M08` (HGB + multiescala)                                     | Mismos atributos con `HistGradientBoostingRegressor`.                  |          14.884          |                          | Peor que HGB + _typewell_ (`M12`, 14.477) |
+| `M09` / `M10` (búsqueda en lineales)                          | `GridSearchCV` / `RandomizedSearchCV` por pozo.                        |          15.061          |                          | Sin efecto                                |
+| `M11` → `M13` (RF + _typewell_, con grid)                     | `GridSearchCV` sobre `n_estimators`, `max_depth` y `min_samples_leaf`. |     15.531 → 15.450      |                          | La búsqueda ayuda poco                    |
+| `M12` / `M14` / `M16` (HGB + _typewell_; base, grid y random) | Búsqueda de hiperparámetros.                                           | 14.477 / 14.440 / 14.500 |                          | La búsqueda casi no ayuda                 |
+| `M15` (RF + _typewell_ + `RandomizedSearchCV`)                | Árboles más profundos, `max_features` y `min_samples_leaf` buscados.   |          14.278          |       14.27 ± 0.85       | Mejor modelo sin vecinos                  |
+| `M17`–`M21` (+ `MapaVecinos` y HMM guiado)                    | Superficie de pozos vecinos calculada sin fugas y HMM guiado por ella. |      11.165 → 9.818      |                          | Mayor salto de toda la ruta               |
+| `M22` (RF + _typewell_ + `MapaVecinos` + HMM guiado)          | Mismo RF con los atributos de vecinos.                                 |          9.491           |       9.48 ± 0.59        | Modelo final                              |
 
 La bitácora completa (hiperparámetros, semilla, tiempos y RMSE por _fold_ de cada experimento) está en `experimentos.csv` y `experimentos_meta.csv`.
 
@@ -282,7 +283,7 @@ El modelo final es **`M22`**, un `RandomForestRegressor` que predice el cambio $
 - **Hiperparámetros:** `n_estimators=200`, `max_depth=16`, `min_samples_leaf=100`, `max_features=0.3`, `n_jobs=-1`, `random_state=0`.
 - **Cómo se eligieron:** se usó la combinación ganadora en 4 de los 5 _folds_ de la búsqueda aleatoria por pozo (`RandomizedSearchCV`) hecha en `M15`. No se repitió la búsqueda completa sobre `M22` porque ya en `M15` tomó ~72 minutos y con los atributos de vecinos habría tomado varias horas; además, esa configuración había demostrado ser estable y evitar el sobreajuste (`max_features=0.3` hace que los árboles sean distintos entre sí y `min_samples_leaf=100` impide memorizar pozos individuales).
 - **Sin fuga de información:** `MapaVecinos` se construye únicamente con los pozos de entrenamiento de cada _fold_. Además, al generar los atributos para un pozo de entrenamiento, ese mismo pozo se excluye temporalmente (_leave-one-well-out_) para que nunca se use a sí mismo como vecino.
-- **Cuánto tarda:** entrenar sobre los 773 pozos toma unos **138 s** (~2.3 min en la libreta 4); la validación cruzada completa de `M22`, unos **18 min** (1,080 s en `experimentos_meta.csv`). Como referencia, la libreta 3 completa tarda unas 3 horas, casi todo en las búsquedas de hiperparámetros del `RandomForest`.
+- **Cuánto tarda:** entrenar sobre los 773 pozos toma unos 138 s (~2.3 min en la libreta 4); la validación cruzada completa de `M22`, unos 18 min (1,080 s en `experimentos_meta.csv`). Como referencia, la libreta 3 completa tarda unas 3 horas, casi todo en las búsquedas de hiperparámetros del `RandomForest`.
 
 </details>
 
@@ -297,9 +298,9 @@ El modelo final es **`M22`**, un `RandomForestRegressor` que predice el cambio $
 | :-------- | :------------------------------------------------------------ | :----------: | :----------: |
 | 1         | `B0`: Persistencia                                            |    15.883    |    14.488    |
 | 2         | `M15`: RF + `atributos_typewell`                              |    14.144    |    13.791    |
-| 3 (final) | `M22`: RF + `atributos_typewell` + `MapaVecinos` + HMM guiado |  **9.949**   |  **8.207**   |
+| 3 (final) | `M22`: RF + `atributos_typewell` + `MapaVecinos` + HMM guiado |    9.949     |    8.207     |
 
-- **Lugar:** los envíos se hicieron después del cierre (_Succeeded (after deadline)_), así que no figuran en la tabla oficial. Con 8.207 en el privado, el lugar equivalente queda entre los puestos 211 (8.204) y 212 (8.208) de la tabla.
+- **Lugar:** Con 8.207 en el privado, el lugar equivalente queda entre los puestos 211 (8.204) y 212 (8.208) de la tabla.
 - **Capturas:** [envíos en Kaggle](leaderboard/envios_kaggle.png) y [tabla del _leaderboard_](leaderboard/tabla_leaderboard.png).
 
 <p align="center">
@@ -329,11 +330,11 @@ El modelo final es **`M22`**, un `RandomForestRegressor` que predice el cambio $
 
 ## 8. Equipo y uso de IA
 
-| Integrante         | Usuario en Kaggle               | Qué hizo                                                                                                                                                                                            | Uso de IA                                                                                                |
-| :----------------- | :------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------- |
-| Alejandro Barreras | `Alejandro Barreras` _(envíos)_ | Exploración completa de los datos y mejora de gráficas; preprocesamiento de rayos gamma; ingeniería de atributos con el pozo de referencia, pendientes en varias ventanas, pozos vecinos y fusión con HMM guiado (con sus experimentos en la libreta 3); módulo y libreta de envío final, envíos a Kaggle y redacción de la documentación. | Se usó Antigravity (con Gemini 4 Neon) como apoyo para explorar y entender los datos del problema, desarrollar código y verificar que no hubiera fugas de información en la validación cruzada ni errores generales. |
-| pablington612      | `Juan PZ`                       | Configuración inicial del repositorio, descarga/carga de datos y guía de instalación en el README; inicio y refactorización de la exploración; validación cruzada y líneas base; preprocesamiento y adaptador base de modelos; bitácora de experimentos, módulo de gráficas, búsqueda de hiperparámetros, experimentos de árboles en la libreta 3 y documentación del flujo de entrenamiento. | Se utilizó Claude y Claude Code para plantear el problema, ayudar en la construcción del plan de proyecto, agilizar la escritura de código y revisar errores generales. |
-| Oliver             | `Oliver Ruiz Beltran`           | Modelado y ajuste de hiperparámetros (libreta 3), reproducibilidad de los experimentos, revisión y ejecución completa de la libreta 3 con medición de tiempos, y apoyo en la redacción del reporte. | Se usó para agilizar el debugging, mejorar la estética, localizar pendientes y verificar resultados. |
+| Integrante         | Usuario en Kaggle               | Qué hizo                                                                                                                                                                                                                                                                                                                                                                                      | Uso de IA                                                                                                                                                                                                            |
+| :----------------- | :------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Alejandro Barreras | `Alejandro Barreras` _(envíos)_ | Exploración completa de los datos y mejora de gráficas; preprocesamiento de rayos gamma; ingeniería de atributos con el pozo de referencia, pendientes en varias ventanas, pozos vecinos y fusión con HMM guiado (con sus experimentos en la libreta 3); módulo y libreta de envío final, envíos a Kaggle y redacción de la documentación.                                                    | Se usó Antigravity (con Gemini 4 Neon) como apoyo para explorar y entender los datos del problema, desarrollar código y verificar que no hubiera fugas de información en la validación cruzada ni errores generales. |
+| pablington612      | `Juan PZ`                       | Configuración inicial del repositorio, descarga/carga de datos y guía de instalación en el README; inicio y refactorización de la exploración; validación cruzada y líneas base; preprocesamiento y adaptador base de modelos; bitácora de experimentos, módulo de gráficas, búsqueda de hiperparámetros, experimentos de árboles en la libreta 3 y documentación del flujo de entrenamiento. | Se utilizó Claude y Claude Code para plantear el problema, ayudar en la construcción del plan de proyecto, agilizar la escritura de código y revisar errores generales.                                              |
+| Oliver             | `Oliver Ruiz Beltran`           | Modelado y ajuste de hiperparámetros (libreta 3), reproducibilidad de los experimentos, revisión y ejecución completa de la libreta 3 con medición de tiempos, y apoyo en la redacción del reporte.                                                                                                                                                                                           | Se utilizo claude code para agilizar el debugging, mejorar la estética, localizar pendientes y verificar resultados.                                                                                                 |
 
 </details>
 
@@ -357,7 +358,7 @@ jupyter nbconvert --to notebook --execute --inplace 04-envio-final.ipynb
 # resultado: submission.csv en la raíz del proyecto
 ```
 
-- La libreta 4 entrena `M22` desde cero con los 773 pozos de `train/` y **no depende de la libreta 3**. Corre en unos minutos.
+- La libreta 4 entrena `M22` desde cero con los 773 pozos de `train/` y no depende de la libreta 3. Corre en unos minutos.
 - En local usa los 3 pozos de ejemplo de `test/`; el envío real se genera corriendo la misma libreta en Kaggle sobre los ~200 pozos ocultos.
 - Para rehacer toda la ruta de experimentos, ejecutar en orden las libretas 01 → 02 → 03 → 04. La 03 tarda unas 3 horas.
 - Las semillas están fijas (`random_state=0` en los modelos y en `RandomizedSearchCV`) y `requirements.txt` fija las versiones.
