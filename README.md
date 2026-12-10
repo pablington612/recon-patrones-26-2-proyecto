@@ -243,6 +243,22 @@ Además de `B1` y `B2` que fueron descartadas, en las secciones de preprocesamie
   - _Por qué se consideró:_ parecía suficiente promediar las curvas de los pozos vecinos más cercanos con un peso simple según la distancia.
   - _Por qué no funcionó:_ cuando un pozo vecino era más corto que el pozo a predecir, su último punto seguía pesando demasiado en el resto del recorrido e introducía errores grandes. Por eso en la versión final (M17–M22) hicimos que el peso de cada vecino decaiga rápido al alejarse y se apoye en la inclinación local donde no hay vecinos cerca.
 
+- **Alineamiento rígido con Viterbi y pasos muy grandes en el HMM del _typewell_:**
+  - _Por qué se consideró:_ al empezar a comparar el `GR` del pozo contra el _typewell_ a lo largo de todo el recorrido, lo más directo era buscar la ruta más probable con Viterbi y darle margen para subir o bajar varios pies cada 20 pies avanzados (`sigma_salto` de `1.0–1.5` ft).
+  - _Por qué no funcionó:_ con tanto margen, el modelo saltaba hacia capas equivocadas que tenían un `GR` parecido (llegando a `19.497` ft de error en pruebas, peor que `B0`), y además elegir una sola ruta rígida castiga muy fuerte el RMSE cuando hay dos capas posibles. Al cambiar a un suavizado que promedia las opciones probables (HMM _Forward-Backward_), limitar el paso al ritmo real de cambio de los pozos (`0.35` ft cada 20 ft) y calcularlo con `np.convolve`, el cálculo bajó de ~80 s a ~3.6 s y la señal sola bajó a `15.531` ft.
+
+- **Calibrar el `GR` solo con los puntos cercanos al PS o ajustando también la escala:**
+  - _Por qué se consideró:_ como el pozo antes del PS pasa por zonas más someras y la zona a predecir se mantiene cerca del PS, parecía buena idea calibrar el `GR` usando únicamente los puntos cercanos a `TVT_PS` (y ajustar tanto el promedio como la dispersión).
+  - _Por qué no funcionó:_ al usar menos puntos para calcular la calibración, el ajuste quedaba más ruidoso y el error subía un poco (`16.02–16.03` ft) frente a simplemente restar la diferencia promedio de todo el tramo conocido antes del PS (`15.98` ft).
+
+- **Meter todos los atributos derivados del _typewell_ a la vez (14 columnas en lugar de 10):**
+  - _Por qué se consideró:_ al principio incluimos varias medidas extra sobre el _typewell_ (pendientes locales del `GR` en dos escalas, asimetría arriba/abajo y `GR` calibrado aparte) pensando que más detalle ayudaría a los árboles a ubicar mejor la capa.
+  - _Por qué no funcionó:_ esas columnas repetían información que ya estaba en las demás y agregaban ruido. Al quitar esas 4 columnas y quedarnos con el conjunto compacto de 10 atributos, `HistGradientBoosting` mejoró de `14.470` a `14.408` ft en pruebas.
+
+- **Dejar encendido el `early_stopping` por defecto en `HistGradientBoostingRegressor`:**
+  - _Por qué se consideró:_ es el comportamiento que trae `scikit-learn` por defecto cuando hay más de 10,000 filas y normalmente sirve para detener el entrenamiento antes y evitar sobreajuste.
+  - _Por qué no funcionó:_ `scikit-learn` aparta un 10 % de las filas al azar sin separar por pozo, así que mezclaba pies del mismo pozo entre entrenamiento y validación interna y hacía que el número de iteraciones (`max_iter`) casi no tuviera efecto en la búsqueda de hiperparámetros. Por eso lo desactivamos (`early_stopping=False`) para que el entrenamiento fuera limpio y comparable.
+
 </details>
 
 ---
