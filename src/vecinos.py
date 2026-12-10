@@ -13,6 +13,13 @@ from src.modelos import (
 )
 from src.validacion import zona_eval
 
+# Los 8 atributos que produce MapaVecinos para cada pie de la zona de evaluación:
+# - vec_dtvt_grad / vec_dtvt_sup: predicción de ΔTVT por pendiente y por superficie de vecinos
+# - vec_pend_offset: pendiente local de la capa (dS/dH) según los vecinos
+# - vec_dist_min: distancia (ft) al pozo vecino más cercano
+# - vec_g_std / vec_std_sup: qué tanto discrepan los vecinos entre sí
+# - vec_err_pre: qué tan bien coincidieron los vecinos con este pozo antes del PS
+# - vec_cobertura: cuántos vecinos (y qué tan cerca) cubren cada punto del tramo
 COLS_VECINOS = (
     "vec_dtvt_grad",
     "vec_dtvt_sup",
@@ -24,6 +31,11 @@ COLS_VECINOS = (
     "vec_cobertura",
 )
 
+# Los 4 atributos que produce el HMM guiado por vecinos (fusión con GR + typewell):
+# - hmm_vec_dtvt: trayectoria final ΔTVT = guía de vecinos + ajuste fino por GR
+# - hmm_vec_ajuste: cuántos pies (±35 ft) movió el GR respecto a la guía de vecinos
+# - hmm_vec_incertidumbre: qué tan seguro está el HMM del ajuste en cada pie
+# - hmm_vec_mejora_gr: cuánto mejoró el parecido con el GR del typewell tras ajustar
 COLS_FUSION_HMM = (
     "hmm_vec_dtvt",
     "hmm_vec_ajuste",
@@ -84,6 +96,8 @@ class MapaVecinos:
 
     def fit(self, pozos_train):
         """Construye los índices espaciales usando solo pozos de entrenamiento."""
+        # Asignamos un número entero (0, 1, 2, ...) a cada pozo para poder
+        # identificarlo y excluirlo después (leave-one-well-out)
         self.nombres_ = sorted(pozos_train)
         self.id_a_idx_ = {n: i for i, n in enumerate(self.nombres_)}
 
@@ -98,22 +112,31 @@ class MapaVecinos:
             y = df["Y"].to_numpy(dtype=np.float64)
             z = df["Z"].to_numpy(dtype=np.float64)
             tvt = df["TVT"].to_numpy(dtype=np.float64)
+            # S = TVT + Z es la profundidad real de la capa geológica (no depende
+            # de si el taladro subió o bajó, sino de cómo se inclina la roca)
             s = tvt + z
 
+            # Filtramos solo el tramo horizontal (avance horizontal > 0.90 ft por
+            # cada pie perforado) para no mezclar la parte vertical inicial
             dxy = np.hypot(np.diff(x, prepend=x[0]), np.diff(y, prepend=y[0]))
             horiz = np.where(dxy > 0.90)[0]
             if len(horiz) < 20:
                 horiz = np.arange(len(df))
             i0, i1 = int(horiz[0]), int(horiz[-1])
 
+            # Muestreamos un punto cada 25 ft (paso_muestra) para que sea rápido
             idx_s = np.arange(i0, i1 + 1, self.paso_muestra)
             if idx_s[-1] != i1:
                 idx_s = np.append(idx_s, i1)
             xy_w = np.column_stack([x[idx_s], y[idx_s]])
             s_w = s[idx_s]
+            # Guardamos un mini índice espacial (cKDTree) propio de este pozo para
+            # consultar rápido qué punto de este pozo queda más cerca de otro
             self.pozos_sup_.append((xy_w, s_w, cKDTree(xy_w)))
             centros.append(xy_w.mean(axis=0))
 
+            # Calculamos la inclinación de la roca (g = ΔS / ΔH) en una ventana de
+            # 200 ft (100 atrás y 100 adelante) y el vector dirección (ux, uy) del pozo
             idx_a = np.clip(idx_s - medio, i0, i1)
             idx_b = np.clip(idx_s + medio, i0, i1)
             dx = x[idx_b] - x[idx_a]
@@ -125,22 +148,29 @@ class MapaVecinos:
                 pts_ux.append(dx[ok] / dh[ok])
                 pts_uy.append(dy[ok] / dh[ok])
                 pts_g.append((s[idx_b[ok]] - s[idx_a[ok]]) / dh[ok])
+                # Guardamos a qué pozo (idx_w) pertenece cada punto
                 pts_wid.append(np.full(int(ok.sum()), idx_w, dtype=np.int32))
 
         if not pts_xy:
             raise ValueError("No se encontraron tramos horizontales válidos para ajustar MapaVecinos.")
 
+        # Juntamos todos los pozos de entrenamiento en un solo mapa 2D
         self.xy_ = np.vstack(pts_xy)
         self.ux_ = np.concatenate(pts_ux)
         self.uy_ = np.concatenate(pts_uy)
         self.g_ = np.concatenate(pts_g)
         self.wid_ = np.concatenate(pts_wid)
+        # cKDTree es un "directorio telefónico" espacial: permite hallar los k puntos
+        # más cercanos en el mapa (X, Y) en milisegundos sin comparar contra todos
         self.tree_ = cKDTree(self.xy_)
         self.tree_centros_ = cKDTree(np.vstack(centros))
         return self
 
     def _consultar_k_otros(self, xy_q, excluir_idx=-1):
         """Obtiene los ``k_grad`` puntos más cercanos excluyendo ``excluir_idx``."""
+        # AQUÍ SE EVITA LA FUGA DE DATOS (leave-one-well-out):
+        # Si excluir_idx >= 0 (pozo de entrenamiento), pedimos 60 puntos extra al
+        # cKDTree y descartamos todos los que pertenezcan al propio pozo
         n_pts = len(self.xy_)
         k_obj = min(self.k_grad, n_pts)
         k_ask = min(k_obj + (60 if excluir_idx >= 0 else 0), n_pts)
@@ -148,9 +178,12 @@ class MapaVecinos:
         if k_ask == 1:
             dists, idxs = dists[:, None], idxs[:, None]
 
+        # En validación/test (excluir_idx < 0) no hay que filtrar porque el pozo
+        # evaluado nunca entró al fit()
         if excluir_idx < 0:
             return dists[:, :k_obj], idxs[:, :k_obj]
 
+        # Nos quedamos solo con puntos que pertenezcan a OTROS pozos
         valido = self.wid_[idxs] != excluir_idx
         suficientes = valido.sum(axis=1) >= k_obj
 
@@ -158,6 +191,7 @@ class MapaVecinos:
         out_d = np.full((n_q, k_obj), np.inf, dtype=np.float64)
         out_i = np.zeros((n_q, k_obj), dtype=np.int64)
 
+        # Para las filas donde sí alcanzaron k_obj puntos ajenos, tomamos los k_obj más cercanos
         if suficientes.any():
             rows_ok = np.where(suficientes)[0]
             v_ok = valido[rows_ok]
@@ -166,7 +200,8 @@ class MapaVecinos:
             out_d[rows_ok] = dists[rows_ok][tomar].reshape(-1, k_obj)
             out_i[rows_ok] = idxs[rows_ok][tomar].reshape(-1, k_obj)
 
-        # Respaldo exacto para pozos aislados donde todos los k_ask cercanos son propios
+        # Respaldo exacto para pozos aislados donde todos los k_ask cercanos son propios:
+        # armamos un cKDTree temporal sin el propio pozo y consultamos ahí
         if (~suficientes).any():
             otros = np.where(self.wid_ != excluir_idx)[0]
             if len(otros) > 0:
@@ -183,18 +218,23 @@ class MapaVecinos:
 
     def _estimar_grad(self, xy_q, excluir_idx=-1):
         """Estima gradiente 2D ``(gx, gy)``, distancia mínima y dispersión en ``xy_q``."""
+        # Buscamos los k_grad puntos vecinos más cercanos (sin incluir el propio pozo)
         dists, idxs = self._consultar_k_otros(xy_q, excluir_idx=excluir_idx)
         valido = np.isfinite(dists)
 
+        # Pesos inversos a la distancia (IDW): los vecinos más cercanos pesan mucho más
         w = np.where(valido, 1.0 / (dists + self.d0_grad) ** 2, 0.0)
         w_sum = np.maximum(w.sum(axis=1), 1e-18)
         wn = w / w_sum[:, None]
 
+        # Dirección (ux, uy) y pendiente observada (g) de esos puntos vecinos
         ux = self.ux_[idxs]
         uy = self.uy_[idxs]
         g = self.g_[idxs]
 
-        # Mínimos cuadrados ponderados 2x2 regularizados para (gx, gy)
+        # Mínimos cuadrados ponderados 2x2 regularizados para (gx, gy):
+        # encuentra el plano inclinado (cuánto sube/baja S por pie en X y en Y)
+        # que mejor explica las pendientes de los vecinos cercanos
         reg = 0.02
         a11 = (wn * ux * ux).sum(axis=1) + reg
         a12 = (wn * ux * uy).sum(axis=1)
@@ -205,6 +245,7 @@ class MapaVecinos:
         gx = (a22 * b1 - a12 * b2) / det
         gy = (-a12 * b1 + a11 * b2) / det
 
+        # Distancia al vecino más cercano y qué tanto discrepan las pendientes vecinas
         dist_min = np.where(valido.any(axis=1), dists.min(axis=1), 50000.0)
         g_pred = gx[:, None] * ux + gy[:, None] * uy
         g_std = np.sqrt(np.maximum((wn * (g - g_pred) ** 2).sum(axis=1), 0.0))
@@ -213,6 +254,8 @@ class MapaVecinos:
     def _estimar_superficie(self, xy_pre, s_pre, xy_eval, s_ps, z_eval, z_ps,
                             ds_grad_sub, excluir_idx=-1):
         """Alinea la superficie ``S = TVT + Z`` de pozos vecinos al tramo pre-PS."""
+        # Elegimos pozos vecinos candidatos mirando 3 puntos clave del pozo actual:
+        # el inicio (PS), la mitad y el final de la zona de evaluación
         probes = np.vstack([xy_pre[-1], xy_eval[len(xy_eval) // 2], xy_eval[-1]])
         cand_set = set()
         _, p_idxs = self.tree_.query(probes, k=min(60, len(self.xy_)))
@@ -226,6 +269,7 @@ class MapaVecinos:
                 if int(ci) != excluir_idx:
                     cand_set.add(int(ci))
 
+        # Predicción de respaldo (la del gradiente) por si ningún vecino llega hasta el final
         s_grad_ev = s_ps + ds_grad_sub
         inv_2sig2 = 1.0 / (2.0 * self.sigma_sup ** 2)
 
@@ -236,12 +280,17 @@ class MapaVecinos:
 
         for ci in cand_set:
             _, s_w, tree_w = self.pozos_sup_[ci]
+            # Vemos qué tan cerca pasa este vecino del tramo conocido ANTES del PS
             d_pre, i_pre = tree_w.query(xy_pre)
             min_d_pre = float(d_pre.min())
             if min_d_pre > 3.0 * self.sigma_sup:
                 continue
+            # Buscamos el punto más cercano del vecino para cada punto a predecir
             d_ev, i_ev = tree_w.query(xy_eval)
 
+            # Calibración SIN FUGA usando solo el tramo conocido antes del PS:
+            # c_w corrige si el typewell de este vecino está desplazado unos pies
+            # respecto al nuestro; err_w mide qué tan bien coincidieron antes del PS
             w_cal = np.exp(-(d_pre ** 2) * inv_2sig2) * np.linspace(0.3, 1.0, len(xy_pre))
             w_cal_sum = float(w_cal.sum())
             if w_cal_sum < 1e-12:
@@ -251,6 +300,8 @@ class MapaVecinos:
             c_w = float(np.sum(w_cal * diff_pre))
             err_w = float(np.sqrt(np.sum(w_cal * (diff_pre - c_w) ** 2)))
 
+            # Proyectamos la curva S del vecino ya calibrada (+ c_w) y le damos peso
+            # gaussiano: si el vecino se aleja o terminó antes, su peso cae casi a 0
             s_hat_ev = s_w[i_ev] + c_w
             w_ev = np.exp(-((d_ev ** 2) + (min_d_pre ** 2)) * inv_2sig2) / (err_w + 3.0)
             num_s += w_ev * s_hat_ev
@@ -263,8 +314,10 @@ class MapaVecinos:
         # Respaldo suave hacia el gradiente donde ningún vecino cubre el tramo
         prior_w = 0.02
         s_mean = (num_s + prior_w * s_grad_ev) / (den_w + prior_w)
+        # Convertimos de superficie S = TVT + Z de vuelta a ΔTVT = ΔS - ΔZ
         dtvt_sup = (s_mean - s_ps) - (z_eval - z_ps)
 
+        # Medimos qué tanto discrepan los vecinos (s_std) y su error promedio pre-PS (err_pre)
         if preds_list:
             P = np.vstack(preds_list)
             W = np.vstack(pesos_list)
@@ -286,6 +339,7 @@ class MapaVecinos:
         ``TVT_input`` antes del PS); nunca lee ``TVT``.
         """
         excluir_idx = self.id_a_idx_.get(excluir, -1) if excluir is not None else -1
+        # Separamos tramo conocido (pre, antes del PS) y tramo a predecir (ev)
         m = zona_eval(df)
         pre = df[~m]
         ev = df[m]
@@ -293,11 +347,13 @@ class MapaVecinos:
         if n_eval == 0:
             return pd.DataFrame({c: np.empty(0, dtype=np.float64) for c in COLS_VECINOS})
 
+        # Punto de inicio (PS): último punto donde sí conocemos TVT_input
         ps = pre.iloc[-1]
         z_ps = float(ps["Z"])
         tvt_ps = float(ps["TVT_input"])
         s_ps = tvt_ps + z_ps
 
+        # Consultamos el mapa cada 25 ft y al final interpolamos a cada pie
         idx_sub = np.arange(0, n_eval, self.paso_muestra)
         if idx_sub[-1] != n_eval - 1:
             idx_sub = np.append(idx_sub, n_eval - 1)
@@ -310,8 +366,10 @@ class MapaVecinos:
         y_path = np.concatenate([[float(ps["Y"])], y_ev[idx_sub]])
         xy_path = np.column_stack([x_path, y_path])
 
+        # 1) Estimador de gradiente: estima inclinación (gx, gy) a lo largo de la ruta
         gx, gy, dist_min_path, g_std_path = self._estimar_grad(xy_path, excluir_idx=excluir_idx)
 
+        # Integramos paso a paso cuánto sube o baja la capa (ΔS) desde el PS
         dx = np.diff(x_path)
         dy = np.diff(y_path)
         dh = np.maximum(np.hypot(dx, dy), 1e-9)
@@ -319,7 +377,8 @@ class MapaVecinos:
         ds_cum_sub = np.cumsum(ds_steps)
         pend_sub = ds_steps / dh
 
-        # Tramo horizontal conocido antes del PS para calibrar superficies vecinas
+        # 2) Estimador de superficie: tomamos los últimos 600 ft horizontales antes del PS
+        # para calibrar el desfase de cada pozo vecino
         x_p = pre["X"].to_numpy(dtype=np.float64)
         y_p = pre["Y"].to_numpy(dtype=np.float64)
         z_p = pre["Z"].to_numpy(dtype=np.float64)
@@ -338,6 +397,7 @@ class MapaVecinos:
             ds_cum_sub, excluir_idx=excluir_idx,
         )
 
+        # Interpolamos los resultados de cada 25 ft de vuelta a cada 1 ft del pozo
         xs = np.arange(n_eval)
         return pd.DataFrame({
             "vec_dtvt_grad": np.interp(xs, idx_sub, ds_cum_sub) - (z_ev - z_ps),
@@ -393,16 +453,17 @@ def fusionar_hmm_con_vecinos(df, guia_dtvt, rango_ajuste=35.0, paso_tvt=0.5,
 
     guia = np.asarray(guia_dtvt, dtype=np.float64)
     tvt_ps = float(df.loc[~m, "TVT_input"].iloc[-1])
+    # Extraemos el typewell y calibramos el GR del pozo usando SOLO el tramo antes del PS
     tw_tvt, tw_gr = _extraer_typewell(df, typewell=typewell)
     gr_cal, sesgo, _ = _calibrar_gr_typewell(df, m, tw_tvt, tw_gr)
     perfil = _perfil_referencia(df, m, tw_tvt, tw_gr, sesgo)
 
-    # Posibles correcciones r en pies respecto al camino guía de vecinos
+    # Posibles correcciones r en pies respecto al camino guía de vecinos (-35 a +35 ft cada 0.5 ft)
     ajustes = np.arange(-rango_ajuste, rango_ajuste + 1e-9, paso_tvt)
     n_estados = len(ajustes)
     idx_cero = int(np.argmin(np.abs(ajustes)))
 
-    # Promediar GR calibrado y la guía en bloques de paso_md pies
+    # Promediar GR calibrado y la guía en bloques de paso_md pies (20 ft) para quitar ruido
     n_bloques = max(1, (n_eval + paso_md - 1) // paso_md)
     relleno = n_bloques * paso_md - n_eval
     gr_bloques_mat = np.pad(gr_cal, (0, relleno), constant_values=np.nan).reshape(n_bloques, paso_md)
@@ -416,6 +477,8 @@ def fusionar_hmm_con_vecinos(df, guia_dtvt, rango_ajuste=35.0, paso_tvt=0.5,
     tvt_malla = tvt_ps + guia_bloque[:, None] + ajustes[None, :]
     gr_esperado = np.interp(tvt_malla, tw_tvt, perfil)
 
+    # Probabilidad de emisión: qué tanto coincide el GR medido con cada ajuste candidato.
+    # Si falta GR (hueco largo), queda en 1.0 para todos los estados y sigue la guía de vecinos.
     inv_2var = 1.0 / (2.0 * sigma_gr ** 2)
     emision = np.ones((n_bloques, n_estados), dtype=np.float64)
     hay_gr = ~np.isnan(gr_bloque)
@@ -451,13 +514,15 @@ def fusionar_hmm_con_vecinos(df, guia_dtvt, rango_ajuste=35.0, paso_tvt=0.5,
         prob_atras = prob_atras / suma if suma > 0 else np.ones(n_estados)
         atras[b] = prob_atras
 
+    # Combinamos adelante y atrás para obtener la distribución final de cada bloque
     posterior = adelante * atras
     posterior /= np.maximum(posterior.sum(axis=1, keepdims=True), 1e-30)
 
+    # Ajuste promedio esperado y su incertidumbre (desviación estándar) por bloque
     ajuste_bloque = posterior @ ajustes
     std_bloque = np.sqrt(np.maximum((posterior @ (ajustes ** 2)) - ajuste_bloque ** 2, 0.0))
 
-    # Interpolar de bloques a cada pie del pozo
+    # Interpolar de bloques a cada pie del pozo y sumar el ajuste a la guía de vecinos
     xs = np.arange(n_eval)
     ajuste = np.interp(xs, md_bloque, ajuste_bloque)
     incertidumbre = np.interp(xs, md_bloque, std_bloque)
@@ -486,9 +551,12 @@ def _guia_vecinos(X_vec):
 def construir_atributos_vecinos(df, mapa, atributos=atributos_typewell,
                                 excluir=None, con_hmm_guiado=True):
     """Arma la tabla completa de atributos de un pozo con vecinos y HMM guiado."""
+    # 1) Atributos base del propio pozo + typewell
     partes = [atributos(df)]
+    # 2) Los 8 atributos de pozos vecinos (excluyendo el propio pozo si es entrenamiento)
     X_vec = mapa.transform(df, excluir=excluir)
     partes.append(X_vec)
+    # 3) Los 4 atributos del HMM guiado (fusión de guía de vecinos + GR/typewell)
     if con_hmm_guiado:
         partes.append(fusionar_hmm_con_vecinos(df, _guia_vecinos(X_vec)))
     return pd.concat(partes, axis=1)
@@ -525,21 +593,25 @@ def ajustar_con_vecinos(modelo, atributos=atributos_typewell, paso=1,
         ``ajustar(entrenamiento)``, que regresa ``predecir(df)``.
     """
     def ajustar(entrenamiento):
+        # Construimos el mapa SOLO con los pozos de entrenamiento de este fold
         mapa = MapaVecinos(**kwargs_mapa).fit(entrenamiento)
         Xs, ys = [], []
         for nombre, df in entrenamiento.items():
             m = zona_eval(df)
             tvt_ps = df.loc[~m, "TVT_input"].iloc[-1]
+            # excluir=nombre garantiza que este pozo NO se use a sí mismo como vecino
             X = construir_atributos_vecinos(
                 df, mapa, atributos=atributos,
                 excluir=nombre, con_hmm_guiado=con_hmm_guiado,
             ).iloc[::paso]
             Xs.append(X)
+            # La variable objetivo a predecir es ΔTVT = TVT - TVT_PS
             ys.append((df.loc[m, "TVT"].to_numpy() - tvt_ps)[::paso])
         ajustado = clone(modelo).fit(pd.concat(Xs, ignore_index=True), np.concatenate(ys))
 
         def predecir(df):
             tvt_ps = df.loc[~zona_eval(df), "TVT_input"].iloc[-1]
+            # En validación/test excluir=None porque el pozo nunca estuvo en el mapa
             X = construir_atributos_vecinos(
                 df, mapa, atributos=atributos,
                 excluir=None, con_hmm_guiado=con_hmm_guiado,
