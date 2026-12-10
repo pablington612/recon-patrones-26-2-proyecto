@@ -196,7 +196,35 @@ Los experimentos detallados y gráficas de error de las líneas base se encuentr
 ---
 
 <details>
-<summary><strong>Detalles del proyecto e instalación</strong></summary>
+<summary><strong>5. El modelo final</strong></summary>
+
+</details>
+
+---
+
+<details>
+<summary><strong>6. El resultado</strong></summary>
+
+</details>
+
+---
+
+<details>
+<summary><strong>7. Qué harían con más tiempo</strong></summary>
+
+</details>
+
+---
+
+<details>
+<summary><strong>8. Equipo y uso de IA</strong></summary>
+
+</details>
+
+---
+
+<details>
+<summary><strong>9. Cómo reproducirlo</strong></summary>
 
 ## Estructura
 
