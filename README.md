@@ -215,6 +215,34 @@ La bitácora completa (hiperparámetros, semilla, tiempos y RMSE por _fold_ de c
 
 - **Siguiente paso hacia [`libretas/03-modelos.ipynb`](libretas/03-modelos.ipynb):** Entrenar modelos supervisados evaluados con `cv_por_pozo` que predigan el cambio relativo $\Delta\text{TVT} = \text{TVT} - \text{TVT}_{\text{PS}}$ (tomando **B0** como base) y reciban la tendencia de **B2** (`tend_b2`) como una variable más junto con la trayectoria, los rayos gamma (`GR`) y los pozos vecinos, para aprovechar esa señal geométrica de forma amortiguada sin irse de largo.
 
+### Qué no funcionó
+
+Además de `B1` y `B2` que fueron descartadas, en las secciones de preprocesamiento, atributos y modelos probamos varias ideas que llegamos a considerar como buenas pero no mejoraron la validación cruzada (`cv_por_pozo`):
+
+- **Agregar `GR` crudo puntual sin el _typewell_ (`M03` y `M04`: `15.078` ft vs `15.061` ft en `M01`/`M02`):**
+  - _Por qué se consideró:_ los rayos gamma (`GR`) son la señal directa de la roca que atraviesa el taladro, así que nos pareció lógico incluirlos desde el inicio (junto con `GR_isna` y `GR_hueco_largo`) en los modelos lineales.
+  - _Por qué no funcionó:_ un valor de `GR` por si solo, en un solo pie casi no tiene relación lineal con $\Delta\text{TVT}$ (`0.02`), porque muchas capas distintas tienen valores de API muy parecidos y cada pozo tiene errores de calibración propios (±15 API). El `GR` solo aportó mejora cuando lo calibramos antes del PS y lo comparamos contra el _typewell_ (`M05`/`M06`: `14.466` ft).
+
+- **Ajustar hiperparámetros en modelos lineales con `atributos_basicos` (`M09` y `M10`: `15.061` ft):**
+  - _Por qué se consideró:_ verificar si buscar mejores valores de `alpha`, `fit_intercept` o `positive` con `GridSearchCV` y `RandomizedSearchCV` podía sacar más provecho de los modelos lineales antes de agregar más atributos.
+  - _Por qué no funcionó:_ el RMSE quedó prácticamente idéntico al de los modelos base (`15.061` ft). El problema no era el ajuste de hiperparámetros, sino que la trayectoria de un solo pozo no contiene suficiente información para saber cómo cambian las capas después del PS.
+
+- **Pendientes pre-PS en múltiples ventanas con extrapolaciones y en árboles (`M08`: `14.884` ft vs `14.477` ft en `M12`):**
+  - _Por qué se consideró:_ en la libreta 2 vimos que antes del PS hay una mediana de 829 pies horizontales y que medir la pendiente con una sola ventana corta (`n=200`) metía ruido. Probar varias ventanas (`100`, `200`, `400`, `700` pies) y su diferencia (curvatura) buscaba avisarle al modelo si las capas ya venían doblándose o aplanándose.
+  - _Por qué no funcionó:_ al incluir 4 ventanas con proyecciones multiplicadas por `dMD`, ambos modelos empeoraron (`Ridge` subió a `14.610` ft y `HGB` a `14.732` ft) porque proyectar una pendiente corta y ruidosa a miles de pies genera errores muy grandes. Incluso usando solo el par compacto `(100, 700)` (el cual sí ayudó un poco a `Ridge` (`M07`: `14.414` ft)), `HistGradientBoosting` empeoró (`M08`: `14.884` ft) porque los árboles se sobreajustaron a valores constantes por pozo en vez de generalizar a pozos nuevos.
+
+- **Quitar del entrenamiento los pozos con muchos huecos largos de `GR`:**
+  - _Por qué se consideró:_ como tras interpolar huecos cortos aún queda un 18.5 % de los `NaN` originales, probamos filtrar únicamente en entrenamiento los pozos con `> 10 %` o `> 20 %` de huecos largos (manteniendo siempre el 100 % de los pozos en validación) para evitar entrenar con señal incompleta.
+  - _Por qué no funcionó:_ eliminar los 171 pozos con `> 10 %` de huecos largos empeoró el RMSE de `Ridge` de `14.466` a `14.534` ft (y quitar los 52 con `> 20 %` casi no movió el error: `14.465` ft). Aunque a un pozo le falte `GR` en algunos tramos, su geometría y el resto de sus lecturas siguen siendo muy útiles, y además el modelo ocupa ver ejemplos de huecos largos para que aprenda a adaptarse y apoyarse en la trayectoria y los vecinos cuando falte esa señal.
+
+- **`RandomForest` sin limitar atributos por división (`M11`: `15.531` ft, `M13`: `15.450` ft) y `RandomizedSearchCV` en `HGB` (`M16`: `14.500` ft):**
+  - _Por qué se consideró:_ pasar a ensambles de árboles para capturar relaciones no lineales entre geometría y _typewell_, y afinar sus hiperparámetros con búsqueda anidada por _fold_.
+  - _Por qué no funcionó:_ en `M11` y `M13`, al dejar que cada árbol viera todas las columnas (`max_features=1.0`) y usar hojas pequeñas (`min_samples_leaf` de 20–50), los árboles se sobreajustaban a pozos de entrenamiento y quedaban casi 1 pie peor que `Ridge` (`14.466` ft); el `RandomForest` solo funcionó bien cuando `M15` redujo `max_features=0.3` y subió `min_samples_leaf=100` (`14.278` ft). En `HGB`, la búsqueda aleatoria de `M16` (`14.500` ft) quedó ligeramente peor que la configuración simple `M12` (`14.477` ft) y `M14` (`14.440` ft), mostrando que con 10 intentos y `paso=20` el ajuste no aportaba ganancia real.
+
+- **Promediar pozos vecinos sin apagar su peso cuando terminan antes (diseño inicial de MapaVecinos):**
+  - _Por qué se consideró:_ parecía suficiente promediar las curvas de los pozos vecinos más cercanos con un peso simple según la distancia.
+  - _Por qué no funcionó:_ cuando un pozo vecino era más corto que el pozo a predecir, su último punto seguía pesando demasiado en el resto del recorrido e introducía errores grandes. Por eso en la versión final (M17–M22) hicimos que el peso de cada vecino decaiga rápido al alejarse y se apoye en la inclinación local donde no hay vecinos cerca.
+
 </details>
 
 ---
@@ -227,7 +255,7 @@ La bitácora completa (hiperparámetros, semilla, tiempos y RMSE por _fold_ de c
 El modelo final es **`M22`**: `RandomForestRegressor` sobre `atributos_typewell`, los 8 atributos de `MapaVecinos` y 4 atributos del HMM guiado por vecinos (código en [`src/vecinos.py`](src/vecinos.py), envío en [`libretas/04-envio-final.ipynb`](libretas/04-envio-final.ipynb)). Predice $\Delta\text{TVT}$ con `paso=10` (un renglón de cada 10 por pozo al entrenar).
 
 - **Hiperparámetros:** `n_estimators=200`, `max_depth=16`, `min_samples_leaf=100`, `max_features=0.3`, `n_jobs=-1`, `random_state=0`.
-- **Cómo se eligieron:** _[POR CONFIRMAR: en la libreta 3 estos valores están escritos directamente, no salen de una búsqueda. Indicar de dónde se tomaron.]_
+- **Cómo se eligieron:** se tomaron de la combinación ganadora en 4 de los 5 folds de la búsqueda aleatoria por pozo de M15 (RandomizedSearchCV). No se volvió a hacer la búsqueda completa ya que en M15 tardó alrededor de 72 minutos y volver a hacerla con MapaVecinos y el HMM guiado habría tardado varias horas. Además, esa configuración ya había demostrado ser muy estable y efectiva en árboles (max_features=0.3 da diversidad entre árboles y min_samples_leaf=100 evita memorizar pozos individuales).
 - **Sin fuga:** `MapaVecinos` se ajusta solo con los pozos de entrenamiento de cada _fold_ y, al construir los atributos de entrenamiento, excluye al propio pozo (_leave-one-well-out_).
 - **Cuánto tarda:** entrenar sobre los 773 pozos toma unos **138 s** (libreta 4); la validación cruzada completa de `M22`, unos **18 min** (1,080 s en `experimentos_meta.csv`). Como referencia, la libreta 3 completa tarda unas 3 horas, casi todo en las búsquedas de hiperparámetros del RF.
 
@@ -280,7 +308,7 @@ Reparto según el historial de `git`:
 
 | Integrante         | Qué hizo                                                                                                                                                                                            | Uso de IA                                                                                                |
 | :----------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------- |
-| Alejandro Barreras | Exploración, preprocesamiento de `GR`, atributos multiescala, `src/vecinos.py`, libreta 4 y envíos a Kaggle.                                                                                        | _[POR CONFIRMAR]_                                                                                        |
+| Alejandro Barreras | Exploración completa de los datos y mejora de gráficas; preprocesamiento de rayos gamma; ingeniería de atributos con el pozo de referencia, pendientes en varias ventanas, pozos vecinos y fusión con HMM guiado (con sus experimentos en la libreta 3); módulo y libreta de envío final, envíos a Kaggle y redacción de la documentación. | Se usó Antigravity (con Gemini 4 Neon) para analizar los datos del problema y para ayuda para comprender los diferentes aspectos del problema, como herramienta de apoyo para el desarrollo del código, verificar que no hubiera fuga de información en validación cruzada u otros errores en general. |
 | pablington612      | Validación, bitácora de experimentos, módulo de gráficas, experimentos de árbol y búsqueda de hiperparámetros.                                                                                      | _[POR CONFIRMAR]_                                                                                        |
 | Oliver             | Modelado y ajuste de hiperparámetros (libreta 3), reproducibilidad de los experimentos, revisión y ejecución completa de la libreta 3 con medición de tiempos, y apoyo en la redacción del reporte. | Se uso para hacer agilizar debuging, optimizar la estetica, localizar pendientes y verificar resultados. |
 
